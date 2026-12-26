@@ -1,11 +1,9 @@
-//! GUIC is a modern cross-platform native GUI toolkit for Rust.
-//!
-//! The project is under active development.
+//! Native desktop controls, themes, and application services for Rust.
 //!
 //! # Example
 //!
 //! ```no_run
-//! use gpui::{AppContext as _, ParentElement as _, div};
+//! use guic::gpui::{AppContext as _, ParentElement as _, div};
 //! use guic::prelude::*;
 //!
 //! struct ExampleView;
@@ -16,11 +14,9 @@
 //!     }
 //! }
 //!
-//! fn open_example(cx: &mut App) {
-//!     guic::init(cx);
-//!     let _window = cx.open_window(Default::default(), |window, cx| {
-//!         cx.new(|cx| Root::new(cx.new(|_| ExampleView), window, cx))
-//!     });
+//! fn open_example(cx: &mut App) -> guic::gpui::Result<()> {
+//!     guic::open_window(cx, Default::default(), |_, cx| cx.new(|_| ExampleView))?;
+//!     Ok(())
 //! }
 //! ```
 
@@ -144,7 +140,7 @@ pub use guic_webview as webview;
 /// # Example
 ///
 /// ```no_run
-/// use gpui::App;
+/// use guic::gpui::App;
 ///
 /// fn initialize(cx: &mut App) {
 ///     guic::init(cx);

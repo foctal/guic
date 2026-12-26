@@ -3,20 +3,13 @@
 [![Crates.io](https://img.shields.io/crates/v/guic.svg)](https://crates.io/crates/guic)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/foctal/guic/blob/main/LICENSE)
 
-GUIC is a native, cross-platform GUI toolkit for Rust built on
-[`guic-gpui`](https://crates.io/crates/guic-gpui). It provides design tokens,
-themes, application primitives, and a broad component set for desktop apps.
-
-## Status
-
-See [API Stability](https://github.com/foctal/guic/blob/main/docs/api-stability.md)
-and [Platform Support](https://github.com/foctal/guic/blob/main/docs/platform-support.md)
-before adopting GUIC in a product.
+GUIC is a Rust toolkit for native desktop applications on macOS, Windows, and
+Linux. It provides controls, themes, charts, and desktop integration on top of
+[`guic-gpui`](https://crates.io/crates/guic-gpui).
 
 ## Installation
 
-Follow the [installation guide](https://github.com/foctal/guic/blob/main/docs/installation.md). 
-GUIC uses `guic-gpui`. A single dependency provides the toolkit and native backend:
+Use Rust 1.95 or later and install the [platform dependencies](https://github.com/foctal/guic/blob/main/docs/installation.md).
 
 ```toml
 [dependencies]
@@ -51,33 +44,21 @@ Run the component gallery:
 cargo run -p guic-sample-component-gallery
 ```
 
-## Crates
+## Features
 
-- `guic`: umbrella crate and feature re-exports
-- `guic-core`: runtime, focus, overlays, commands, services, and persistence
-- `guic-native`: desktop identity, activation, menus, trays, and lifecycle
-- `guic-tokens`: design tokens, themes, and schema support
-- `guic-components`: native controls and application components
-- `guic-charts`: native chart models and renderers
-- `guic-editor`: experimental editor surface
-- `guic-webview`: optional experimental WebView integration
-- `guic-icons`, `guic-assets`, and `guic-macros`: supporting APIs
-
-Subsystems are opt-in through the `charts`, `editor`, `webview`,
-`data-table`, `tree`, `dock`, `markdown`, and `updater` features. The default feature set
-includes the core component, icon, asset, and native APIs, plus the `application`
-feature for the native backend.
+The default features include components, icons, assets, native services, and
+the application backend. Enable `charts`, `editor`, `webview`, `data-table`,
+`diff`, `tree`, `dock`, `markdown`, or `updater` as needed.
 
 ## Documentation
 
-- [cargo-guic: application development and packaging](docs/cargo-guic.md)
-- [guic-packager: packaging backend and updater](crates/guic-packager/README.md)
-- [Component behavior and host integration](docs/component-behavior.md)
-
-Start with [Getting Started](https://github.com/foctal/guic/blob/main/docs/getting-started.md),
-[Components](https://github.com/foctal/guic/blob/main/docs/components.md), and
-[Theming](https://github.com/foctal/guic/blob/main/docs/theming.md).  
-Contributors should run `./scripts/check.sh` before submitting changes.
+- [Getting started](https://github.com/foctal/guic/blob/main/docs/getting-started.md)
+- [Platform support](https://github.com/foctal/guic/blob/main/docs/platform-support.md)
+- [API stability](https://github.com/foctal/guic/blob/main/docs/api-stability.md)
+- [Components and feature flags](https://github.com/foctal/guic/blob/main/docs/components.md)
+- [Theming](https://github.com/foctal/guic/blob/main/docs/theming.md)
+- [Crates and architecture](https://github.com/foctal/guic/blob/main/docs/architecture.md)
+- [Building and packaging applications with cargo-guic](https://github.com/foctal/guic/blob/main/docs/cargo-guic.md)
 
 ## License
 
