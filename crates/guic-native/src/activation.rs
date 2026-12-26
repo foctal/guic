@@ -226,6 +226,7 @@ impl ActivationOwner {
                                 &endpoint.token,
                                 &worker_sender,
                                 &mut delivered,
+                                REQUEST_TIMEOUT,
                             );
                             if result.is_err() {
                                 let _ = stream.write_all(&[0]);
@@ -320,10 +321,11 @@ fn receive(
     token: &str,
     sender: &async_channel::Sender<ActivationRequest>,
     delivered: &mut std::collections::VecDeque<String>,
+    read_timeout: Duration,
 ) -> Result<()> {
     // Accepted sockets can inherit the listener's nonblocking mode on macOS.
     stream.set_nonblocking(false)?;
-    let deadline = Instant::now() + REQUEST_TIMEOUT;
+    let deadline = Instant::now() + read_timeout;
     stream.set_write_timeout(Some(REQUEST_TIMEOUT))?;
     let mut length = [0; 4];
     read_before(stream, &mut length, deadline)?;
@@ -397,17 +399,32 @@ mod tests {
         let (sender, _) = async_channel::bounded(1);
         let (done, completion) = std::sync::mpsc::channel();
         let worker = std::thread::spawn(move || {
-            let result = receive(&mut server, "token", &sender, &mut Default::default());
-            done.send(result.is_err()).expect("completion observer");
+            let result = receive(
+                &mut server,
+                "token",
+                &sender,
+                &mut Default::default(),
+                REQUEST_TIMEOUT,
+            );
+            done.send(result).expect("completion observer");
         });
         client.write_all(&100u32.to_be_bytes())?;
         // Each fragment arrives inside the socket timeout, but the complete
         // request must still time out without waiting for all 100 bytes.
         let started = Instant::now();
         while started.elapsed() < Duration::from_millis(1500) {
-            if let Ok(failed) = completion.try_recv() {
-                assert!(failed);
+            if let Ok(result) = completion.try_recv() {
                 worker.join().expect("receiver");
+                let error = result
+                    .expect_err("incomplete request must time out")
+                    .downcast::<std::io::Error>()?;
+                assert!(
+                    matches!(
+                        error.kind(),
+                        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                    ),
+                    "unexpected receive error: {error}"
+                );
                 return Ok(());
             }
             let _ = client.write_all(b" ");
@@ -420,9 +437,12 @@ mod tests {
 
     #[test]
     fn receive_waits_for_fragmented_requests_on_nonblocking_connections() -> Result<()> {
+        // Leave room for scheduling delays between fragments. The trickling
+        // request test exercises the production deadline separately.
+        let timeout = Duration::from_secs(2);
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let mut client = TcpStream::connect(listener.local_addr()?)?;
-        client.set_read_timeout(Some(Duration::from_secs(2)))?;
+        client.set_read_timeout(Some(timeout))?;
         let (mut server, _) = listener.accept()?;
         // Reproduce the mode macOS inherits from a nonblocking listener on every platform.
         server.set_nonblocking(true)?;
@@ -437,7 +457,7 @@ mod tests {
         let (completed, completion) = std::sync::mpsc::channel();
         let worker = std::thread::spawn(move || {
             let mut delivered = std::collections::VecDeque::new();
-            let result = receive(&mut server, "test-token", &sender, &mut delivered);
+            let result = receive(&mut server, "test-token", &sender, &mut delivered, timeout);
             let _ = completed.send(result);
             delivered
         });
@@ -460,7 +480,7 @@ mod tests {
         let mut ack = [0];
         client.read_exact(&mut ack)?;
         assert_eq!(ack, [1]);
-        completion.recv_timeout(Duration::from_secs(2))??;
+        completion.recv_timeout(timeout)??;
         assert_eq!(receiver.try_recv()?, request);
         assert!(receiver.try_recv().is_err());
         assert_eq!(worker.join().expect("activation receiver"), [id]);
