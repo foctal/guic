@@ -1,8 +1,25 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+## Unreleased
 
-## 0.7.0 (unreleased)
+- Pin `guic-gpui` and `guic-gpui-platform` to 0.8.0. If you depend on
+  either crate directly, update its version to avoid mixing GPUI types.
+- Verify signatures when installing supplied update bytes. Reject HTTPS
+  downgrades, try the next feed after malformed responses, and replace Linux
+  AppImages atomically. AppImage targets must be regular files.
+- Keep signing credentials out of tracing spans and command diagnostics.
+  Isolate temporary macOS signing keychains and protect private key files.
+  Replacing either key file requires explicit overwrite permission.
+- Require `--path` for `guic-packager --quiet signer generate`.
+- Exclude the Wayland startup token from Linux sidecar environments by default.
+- Return standalone packager CLI errors to callers of `try_run` and capture
+  both output streams before returning.
+- Prevent `JsonStore` from moving directories or symlinks during a save.
+  New state files on Unix are private to the owner.
+- Clamp chart selections when data shrinks and handle non-finite viewport bounds.
+- Require serde_json 1.0.157 and url 2.5.9 or later.
+
+## 0.7.0 - 2026-11-28
 
 - Pin the runtime and platform crates to guic-gpui 0.7.0 from crates.io.
 - Add a keyboard-accessible star rating and a clipboard button with timed
