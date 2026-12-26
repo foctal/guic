@@ -1137,15 +1137,16 @@ fn universal_binary_contains_both_architectures() -> Result<()> {
     )?)?;
     assert_eq!(result["target"], "universal-apple-darwin");
     let snapshot = result["snapshot_path"].as_str().context("snapshot")?;
-    let verification = Command::new("lipo")
-        .arg(snapshot)
-        .args(["-verify_arch", "arm64", "x86_64"])
-        .output()?;
+    let verification = Command::new("lipo").arg("-archs").arg(snapshot).output()?;
     assert!(
         verification.status.success(),
         "{}",
         String::from_utf8_lossy(&verification.stderr)
     );
+    let archs = std::str::from_utf8(&verification.stdout)?;
+    let mut archs: Vec<_> = archs.split_whitespace().collect();
+    archs.sort_unstable();
+    assert_eq!(archs, ["arm64", "x86_64"]);
     // Record selection must preserve the combined target identity.
     failure(
         invoke(

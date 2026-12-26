@@ -240,12 +240,12 @@ fn merge_universal(arm: &Path, intel: &Path, output: &Path) -> Result<()> {
             .arg("-output")
             .arg(output),
     )?;
-    process::status(
-        Command::new(lipo)
-            .arg(output)
-            .args(["-verify_arch", "arm64", "x86_64"]),
-    )
-    .context("Universal Binary must contain both arm64 and x86_64")
+    // Some versions of lipo treat a second architecture as another input file.
+    for arch in ["arm64", "x86_64"] {
+        process::status(Command::new(&lipo).arg(output).args(["-verify_arch", arch]))
+            .with_context(|| format!("Failed to verify {arch} in the Universal Binary"))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn artifact(output: &[u8], package_id: &str, bin: &str) -> Result<PathBuf> {
