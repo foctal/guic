@@ -117,8 +117,8 @@ impl JsonStore {
 
     /// Loads the primary file and falls back to the adjacent backup on failure.
     ///
-    /// Returns `Ok(None)` only when neither file exists. If either file exists
-    /// but neither is valid, both failures are preserved in
+    /// Returns `Ok(None)` only when neither file exists. If the primary file is
+    /// missing, a backup error is returned directly. If both loads fail, see
     /// [`PersistenceError::Recovery`].
     pub fn load_recovering<T: DeserializeOwned>(
         &self,
@@ -134,6 +134,9 @@ impl JsonStore {
     }
 
     /// Serializes and replaces the stored value while preserving one backup.
+    ///
+    /// The destination must be absent or a regular file. On Unix, newly written
+    /// files grant no permissions to the group or other users.
     pub fn save<T: Serialize>(&self, value: &T) -> Result<(), PersistenceError> {
         let parent = self
             .path
@@ -143,10 +146,30 @@ impl JsonStore {
         fs::create_dir_all(parent)
             .map_err(|source| io_error("create directory", parent, source))?;
 
+        let has_primary = match fs::symlink_metadata(&self.path) {
+            Ok(metadata) if metadata.is_file() => true,
+            Ok(_) => {
+                return Err(io_error(
+                    "replace",
+                    &self.path,
+                    std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        "expected a regular file",
+                    ),
+                ));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => return Err(io_error("inspect", &self.path, error)),
+        };
         let temporary = temporary_path(&self.path);
-        let file = OpenOptions::new()
-            .create_new(true)
-            .write(true)
+        let mut options = OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        let file = options
             .open(&temporary)
             .map_err(|source| io_error("create temporary file", &temporary, source))?;
         // Only clean up a temporary file that this save successfully created.
@@ -154,17 +177,14 @@ impl JsonStore {
             self.write_temporary(file, &temporary, value)?;
 
             let backup = self.backup_path();
-            if self.path.exists() {
-                if backup.exists() {
-                    fs::remove_file(&backup)
-                        .map_err(|source| io_error("remove old backup", &backup, source))?;
-                }
+            if has_primary {
+                // Replace the backup in one rename so a failed rotation preserves it.
                 fs::rename(&self.path, &backup)
                     .map_err(|source| io_error("create backup", &self.path, source))?;
             }
 
             if let Err(source) = fs::rename(&temporary, &self.path) {
-                if backup.exists() && !self.path.exists() {
+                if has_primary && !self.path.exists() {
                     let _ = fs::rename(&backup, &self.path);
                 }
                 return Err(io_error("replace", &self.path, source));
@@ -365,6 +385,34 @@ mod tests {
             store.load_recovering::<Settings>(),
             Err(PersistenceError::Recovery { .. })
         ));
+    }
+
+    #[test]
+    fn save_never_moves_a_directory_or_discards_its_backup() {
+        let directory = tempdir().expect("temporary directory");
+        let store = JsonStore::new(directory.path().join("settings"));
+        std::fs::create_dir(store.path()).expect("directory at destination");
+        std::fs::write(store.path().join("other"), "keep").expect("existing file");
+        std::fs::write(store.backup_path(), "42").expect("backup");
+        assert!(store.save(&0).is_err());
+        assert!(store.path().join("other").is_file());
+        assert_eq!(std::fs::read(store.backup_path()).expect("backup"), b"42");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_keeps_private_files_private() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempdir().expect("temporary directory");
+        let store = JsonStore::new(directory.path().join("settings.json"));
+        store.save(&1).expect("first save");
+        store.save(&2).expect("second save");
+        for path in [store.path().to_owned(), store.backup_path()] {
+            assert_eq!(
+                path.metadata().expect("file").permissions().mode() & 0o077,
+                0
+            );
+        }
     }
 
     #[test]

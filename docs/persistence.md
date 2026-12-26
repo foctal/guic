@@ -4,7 +4,7 @@
 per-window state as human-readable JSON.
 
 ```rust
-use guic_core::{JsonStore, LoadSource};
+use guic::prelude::{JsonStore, LoadSource};
 use serde::{Deserialize, Serialize};
 
 #[derive(Default, Deserialize, Serialize)]
@@ -12,23 +12,22 @@ struct Settings {
     theme: String,
 }
 
-let store = JsonStore::new("state/settings.json");
-let settings = store.load_or_default::<Settings>()?;
-store.save(&settings)?;
-
-if let Some(recovered) = store.load_recovering::<Settings>()? {
+fn load_settings() -> Result<Settings, guic::core::PersistenceError> {
+    let store = JsonStore::new("state/settings.json");
+    let Some(recovered) = store.load_recovering::<Settings>()? else {
+        return Ok(Settings::default());
+    };
     if recovered.source == LoadSource::Backup {
-        // Tell the user that the previous generation was recovered.
+        eprintln!("Recovered settings from the previous save");
     }
+    Ok(recovered.value)
 }
 ```
 
-Each save serializes to a unique adjacent temporary file, flushes and
-synchronizes it, moves the previous primary value to `.bak`, and replaces the
-primary file. On Unix, the parent directory is synchronized after replacement.
-On platforms without a safe standard-library directory sync, the backup remains
-the recovery boundary.
+Call `store.save(&settings)?` to write a new generation. The destination must
+be absent or a regular file. Each save synchronizes a temporary file in the
+same directory, rotates the primary file to `.bak`, then replaces the primary.
+On Unix, new files are private to the owner and directory synchronization is
+best effort.
 
-Use one writer per store. Applications should serialize concurrent save
-requests, keep credentials in an OS credential vault rather than JSON, and
-avoid persisting live process handles or terminal scrollback as session state.
+Use one writer per store. Keep secrets in the operating system's credential vault.
