@@ -15,6 +15,14 @@ Existing `CARGO_PACKAGER_*` environment variables and package formats are retain
 cargo run -p guic-packager -- --help
 ```
 
+Use `signer generate --path <file>` to save a key pair. Without a path the
+command prints both keys, including the private key. Quiet mode requires a path.
+
+For Rust 1.95, install the CLI with `cargo install guic-packager --locked`.
+Library consumers using Cargo resolver 2 may need to select a compatible
+`cargo-platform` version with `cargo update -p cargo-platform --precise 0.3.3`.
+Resolver 3 prefers versions compatible with the project's `rust-version`.
+
 Library users can disable default features and select `rustls-tls` or `native-tls`.
 The `schema` feature exposes JSON Schema support for configuration types.
 Generate the checked-in schema with:

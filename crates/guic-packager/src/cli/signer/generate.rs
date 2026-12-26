@@ -13,7 +13,11 @@ use crate::cli::Result;
 #[clap(about = "Generate a new signing key to sign files")]
 pub struct Options {
     /// Set a password for the new signing key.
-    #[clap(long, env = "CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD")]
+    #[clap(
+        long,
+        hide_env_values = true,
+        env = "CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD"
+    )]
     password: Option<String>,
     #[clap(long)]
     /// A path where the private key will be stored.
@@ -26,7 +30,15 @@ pub struct Options {
     ci: bool,
 }
 
-pub fn command(mut options: Options) -> Result<()> {
+pub fn command(mut options: Options, quiet: bool) -> Result<()> {
+    if quiet && options.path.is_none() {
+        return Err(clap::Error::raw(
+            clap::error::ErrorKind::MissingRequiredArgument,
+            "signer generate requires --path when --quiet is set",
+        )
+        .into());
+    }
+
     options.ci = options.ci || std::env::var("CI").is_ok();
     if options.ci && options.password.is_none() {
         tracing::warn!("Generating a new private key without a password, for security reasons, we recommend setting a password instead.");
@@ -46,8 +58,8 @@ pub fn command(mut options: Options) -> Result<()> {
             );
         }
         None => {
-            tracing::info!("Finished generating secret key:\n{}", keypair.sk);
-            tracing::info!("Finished generating public key:\n{}", keypair.pk);
+            // Explicit console output must not be forwarded to tracing subscribers.
+            println!("Secret key:\n{}\nPublic key:\n{}", keypair.sk, keypair.pk);
         }
     }
 

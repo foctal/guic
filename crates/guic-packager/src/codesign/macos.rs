@@ -16,78 +16,67 @@ use serde::Deserialize;
 
 use crate::{config::MacOsNotarizationCredentials, shell::CommandExt, Config, Error};
 
-const KEYCHAIN_ID: &str = "cargo-packager.keychain";
-const KEYCHAIN_PWD: &str = "cargo-packager";
+// Own only the keychain created for this invocation. The directory also
+// contains the imported certificate and is removed after keychain cleanup.
+struct SigningKeychain {
+    _directory: tempfile::TempDir,
+    path: PathBuf,
+}
 
-// Import certificate from ENV variables.
-// APPLE_CERTIFICATE is the p12 certificate base64 encoded.
-// By example you can use; openssl base64 -in MyCertificate.p12 -out MyCertificate-base64.txt
-// Then use the value of the base64 in APPLE_CERTIFICATE env variable.
-// You need to set APPLE_CERTIFICATE_PASSWORD to the password you set when you exported your certificate.
-// https://help.apple.com/xcode/mac/current/#/dev154b28f09 see: `Export a signing certificate`
-#[tracing::instrument(level = "trace")]
-pub fn setup_keychain(
+impl Drop for SigningKeychain {
+    fn drop(&mut self) {
+        if let Err(error) = Command::new("/usr/bin/security")
+            .arg("delete-keychain")
+            .arg(&self.path)
+            .output_ok()
+        {
+            tracing::warn!("Could not delete temporary signing keychain: {error}");
+        }
+    }
+}
+
+fn setup_keychain(
     certificate_encoded: OsString,
     certificate_password: OsString,
-) -> crate::Result<()> {
-    // we delete any previous version of our keychain if present
-    delete_keychain();
-
-    tracing::info!("Setting up keychain from environment variables...");
-
-    let keychain_list_output = Command::new("security")
-        .args(["list-keychain", "-d", "user"])
-        .output()
-        .map_err(Error::FailedToListKeyChain)?;
-
-    let tmp_dir = tempfile::tempdir()?;
-
-    let cert_path = tmp_dir
-        .path()
-        .join("cert.p12")
-        .to_string_lossy()
-        .to_string();
-    let cert_path_tmp = tmp_dir.path().join("cert.p12.tmp");
-    let cert_path_tmp_str = cert_path_tmp.to_string_lossy().to_string();
-    let certificate_encoded = certificate_encoded
-        .to_str()
-        .expect("failed to convert APPLE_CERTIFICATE to string")
-        .as_bytes();
-    let certificate_password = certificate_password
-        .to_str()
-        .expect("failed to convert APPLE_CERTIFICATE_PASSWORD to string")
-        .to_string();
-
-    // as certificate contain whitespace decoding may be broken
-    // https://github.com/marshallpierce/rust-base64/issues/105
-    // we'll use builtin base64 command from the OS
-    let mut tmp_cert =
-        File::create(&cert_path_tmp).map_err(|e| Error::IoWithPath(cert_path_tmp, e))?;
-    tmp_cert.write_all(certificate_encoded)?;
-
-    Command::new("base64")
-        .args(["--decode", "-i", &cert_path_tmp_str, "-o", &cert_path])
+) -> crate::Result<SigningKeychain> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("signing.keychain-db");
+    let cert_path = directory.path().join("cert.p12");
+    let input = directory.path().join("certificate.txt");
+    let mut file = File::create(&input)?;
+    file.write_all(certificate_encoded.as_encoded_bytes())?;
+    drop(file);
+    Command::new("/usr/bin/base64")
+        .args(["--decode", "-i"])
+        .arg(&input)
+        .arg("-o")
+        .arg(&cert_path)
         .output_ok()
         .map_err(Error::FailedToDecodeCert)?;
 
-    Command::new("security")
-        .args(["create-keychain", "-p", KEYCHAIN_PWD, KEYCHAIN_ID])
+    let password = uuid::Uuid::new_v4().to_string();
+    Command::new("/usr/bin/security")
+        .args(["create-keychain", "-p", &password])
+        .arg(&path)
         .output_ok()
         .map_err(Error::FailedToCreateKeyChain)?;
-
-    Command::new("security")
-        .args(["unlock-keychain", "-p", KEYCHAIN_PWD, KEYCHAIN_ID])
+    let keychain = SigningKeychain {
+        _directory: directory,
+        path,
+    };
+    Command::new("/usr/bin/security")
+        .args(["unlock-keychain", "-p", &password])
+        .arg(&keychain.path)
         .output_ok()
         .map_err(Error::FailedToUnlockKeyChain)?;
-
-    Command::new("security")
+    Command::new("/usr/bin/security")
+        .arg("import")
+        .arg(&cert_path)
+        .arg("-k")
+        .arg(&keychain.path)
+        .arg("-P")
+        .arg(certificate_password)
         .args([
-            "import",
-            &cert_path,
-            "-k",
-            KEYCHAIN_ID,
-            "-P",
-            &certificate_password,
             "-T",
             "/usr/bin/codesign",
             "-T",
@@ -97,51 +86,24 @@ pub fn setup_keychain(
         ])
         .output_ok()
         .map_err(Error::FailedToImportCert)?;
-
-    Command::new("security")
-        .args(["set-keychain-settings", "-t", "3600", "-u", KEYCHAIN_ID])
+    Command::new("/usr/bin/security")
+        .args(["set-keychain-settings", "-t", "3600", "-u"])
+        .arg(&keychain.path)
         .output_ok()
         .map_err(Error::FailedToSetKeychainSettings)?;
-
-    Command::new("security")
+    Command::new("/usr/bin/security")
         .args([
             "set-key-partition-list",
             "-S",
             "apple-tool:,apple:,codesign:",
             "-s",
             "-k",
-            KEYCHAIN_PWD,
-            KEYCHAIN_ID,
+            &password,
         ])
+        .arg(&keychain.path)
         .output_ok()
         .map_err(Error::FailedToSetKeyPartitionList)?;
-
-    let current_keychains = String::from_utf8_lossy(&keychain_list_output.stdout)
-        .split('\n')
-        .map(|line| {
-            line.trim_matches(|c: char| c.is_whitespace() || c == '"')
-                .to_string()
-        })
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<String>>();
-
-    Command::new("security")
-        .args(["list-keychain", "-d", "user", "-s"])
-        .args(current_keychains)
-        .arg(KEYCHAIN_ID)
-        .output_ok()
-        .map_err(Error::FailedToListKeyChain)?;
-
-    Ok(())
-}
-
-#[tracing::instrument(level = "trace")]
-pub fn delete_keychain() {
-    // delete keychain if needed and skip any error
-    let _ = Command::new("security")
-        .arg("delete-keychain")
-        .arg(KEYCHAIN_ID)
-        .output_ok();
+    Ok(keychain)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -182,12 +144,9 @@ pub fn try_sign(targets: Vec<SignTarget>, identity: &str, config: &Config) -> cr
     let packager_keychain = if let (Some(certificate_encoded), Some(certificate_password)) =
         (certificate_encoded, certificate_password)
     {
-        // setup keychain allow you to import your certificate
-        // for CI build
-        setup_keychain(certificate_encoded, certificate_password)?;
-        true
+        Some(setup_keychain(certificate_encoded, certificate_password)?)
     } else {
-        false
+        None
     };
 
     for target in targets {
@@ -196,13 +155,10 @@ pub fn try_sign(targets: Vec<SignTarget>, identity: &str, config: &Config) -> cr
             identity,
             config,
             target.is_native_binary,
-            packager_keychain,
+            packager_keychain
+                .as_ref()
+                .map(|keychain| keychain.path.as_path()),
         )?;
-    }
-
-    if packager_keychain {
-        // delete the keychain again after signing
-        delete_keychain();
     }
 
     Ok(())
@@ -214,7 +170,7 @@ fn sign(
     identity: &str,
     config: &Config,
     is_native_binary: bool,
-    packager_keychain: bool,
+    packager_keychain: Option<&Path>,
 ) -> crate::Result<()> {
     tracing::info!(
         "Codesigning {} with identity \"{}\"",
@@ -222,27 +178,22 @@ fn sign(
         identity
     );
 
-    let mut args = vec!["--force", "-s", identity];
-
-    if packager_keychain {
-        args.push("--keychain");
-        args.push(KEYCHAIN_ID);
+    let mut command = Command::new("/usr/bin/codesign");
+    command.args(["--force", "-s", identity]);
+    if let Some(path) = packager_keychain {
+        command.arg("--keychain").arg(path);
     }
 
     if let Some(entitlements_path) = config.macos().and_then(|macos| macos.entitlements.as_ref()) {
-        args.push("--entitlements");
-        args.push(entitlements_path);
+        command.arg("--entitlements").arg(entitlements_path);
     }
 
     if is_native_binary {
-        args.push("--options");
-        args.push("runtime");
+        command.args(["--options", "runtime"]);
     }
 
-    args.push("--timestamp");
-
-    Command::new("codesign")
-        .args(args)
+    command
+        .arg("--timestamp")
         .arg(path_to_sign)
         .output_ok()
         .map_err(Error::FailedToRunCodesign)?;
@@ -257,7 +208,7 @@ struct NotarytoolSubmitOutput {
     message: String,
 }
 
-#[tracing::instrument(level = "trace", skip(config))]
+#[tracing::instrument(level = "trace", skip(config, auth))]
 pub fn notarize(
     app_bundle_path: PathBuf,
     auth: MacOsNotarizationCredentials,

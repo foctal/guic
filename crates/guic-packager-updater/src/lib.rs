@@ -5,139 +5,83 @@
 
 //! # guic-packager-updater
 //!
-//! Updater for apps that was packaged by [`guic-packager`](https://docs.rs/guic-packager).
+//! Signed updates for applications packaged with [guic-packager](https://docs.rs/guic-packager).
 //!
-//! ## Checking for an update
-//!
-//! you can check for an update using [`check_update`] function or construct a new [`Updater`]
-//! using [`UpdaterBuilder`], both methods require the current version of the app and
-//! a [`Config`] that specifies the endpoints to request updates from and the public key of the update signature.
+//! Run these blocking operations outside the UI thread. Use [`UpdaterBuilder`] to
+//! configure headers, timeouts, or a custom target.
 //!
 //! ```no_run
 //! use guic_packager_updater::{check_update, Config};
 //!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let config = Config {
-//!   // Endpoints must use HTTPS in release builds (debug builds may use http).
-//!   endpoints: vec!["https://myserver.com/updates".parse().unwrap()],
-//!   pubkey: "<pubkey here>".into(),
-//!   ..Default::default()
+//!     endpoints: vec!["https://updates.example.com/latest.json".parse()?],
+//!     pubkey: "YOUR_BASE64_ENCODED_PUBLIC_KEY".into(),
+//!     ..Default::default()
 //! };
-//! if let Some(update) = check_update("0.1.0".parse().unwrap(), config).expect("failed while checking for update") {
-//!     update.download_and_install().expect("failed to download and install update");
-//! } else {
-//!     // there is no updates
+//! if let Some(update) = check_update("1.0.0".parse()?, config)? {
+//!     update.download_and_install()?;
 //! }
-//!
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! ## Endpoints
 //!
-//! Each endpoint optionally could have `{{arch}}`, `{{target}}` or `{{current_version}}`
-//! which will be detected and replaced with the appropriate value before making a request to the endpoint.
+//! A URL such as `https://updates.example.com/{{target}}/{{arch}}/{{current_version}}`
+//! expands to `https://updates.example.com/windows/x86_64/1.0.0`.
+//! The updater tries endpoints in order until it receives a valid release or
+//! HTTP 204 (no update). Return HTTP 200 with a JSON object describing either
+//! all platforms or the requested target.
 //!
-//! - `{{current_version}}`: The version of the app that is requesting the update.
-//! - `{{target}}`: The operating system name (one of `linux`, `windows` or `macos`).
-//! - `{{arch}}`: The architecture of the machine (one of `x86_64`, `i686`, `aarch64` or `armv7`).
+//! Supply a semantic `version` (an initial `v` is optional), an HTTPS `url`,
+//! a `signature` containing the contents of the generated `.sig` file, and a
+//! `format` of `app`, `appimage`, `nsis`, or `wix`. Optional fields include
+//! release `notes` and an RFC 3339 `pub_date`.
 //!
-//! for example:
-//! ```text
-//! "https://releases.myapp.com/{{target}}/{{arch}}/{{current_version}}"
+//! ```json
+//! {
+//!   "version": "1.1.0",
+//!   "url": "https://updates.example.com/example.AppImage",
+//!   "signature": "<base64 signature>",
+//!   "format": "appimage"
+//! }
 //! ```
-//! will turn into
-//! ```text
-//! "https://releases.myapp.com/windows/x86_64/0.1.0"
+//!
+//! For a shared feed, move `url`, `signature`, and `format` into each entry
+//! under `platforms`. The default key is `<os>-<arch>`.
+//!
+//! ```json
+//! {
+//!   "version": "1.1.0",
+//!   "platforms": {
+//!     "macos-aarch64": {
+//!       "url": "https://updates.example.com/example.app.tar.gz",
+//!       "signature": "<base64 signature>",
+//!       "format": "app"
+//!     },
+//!     "windows-x86_64": {
+//!       "url": "https://updates.example.com/example.msi",
+//!       "signature": "<base64 signature>",
+//!       "format": "wix"
+//!     }
+//!   }
+//! }
 //! ```
 //!
-//! if you need more data, you can set additional request headers [`UpdaterBuilder::header`] to your liking.
+//! ## Installation
 //!
-//! ## Endpoint Response
+//! [`Update::download`] and [`Update::install`] both verify the payload.
+//! Use [`Update::download_and_install`] to verify once. On Windows, installation
+//! starts an external process and exits the application. See [`WindowsConfig`]
+//! for installer arguments and interaction modes.
 //!
-//! The updater expects the endpoint to respond with 2 possible responses:
+//! ## Transport
 //!
-//! 1. [`204 No Content`](https://datatracker.ietf.org/doc/html/rfc2616#section-10.2.5) in case there is no updates available.
-//! 2. [`200 OK`](https://datatracker.ietf.org/doc/html/rfc2616#section-10.2.1) and a JSON response that could be either a JSON representing all available platform updates
-//!    or if using endpoints variables (see above) or a header to attach the current updater target,
-//!    then it can just return information for the requested target.
-//!
-//! The JSON response is expected to have these fields set:
-//!
-//! - `version`: must be a valid semver, with or without a leading `v`, meaning that both `1.0.0` and `v1.0.0` are valid.
-//! - `url` or `platforms.[target].url`: must be a valid url to the update bundle
-//! - `signature` or `platforms.[target].signature`: must be the content of the generated `.sig` file. The signature may change each time you run build your app so make sure to always update it.
-//! - `format` or `platforms.[target].format`: must be one of `app`, `appimage`, `nsis` or `wix`.
-//!
-//! Keys in `platforms` use `OS-ARCH`: `linux`, `macos`, or `windows`, followed by
-//! an architecture such as `x86_64`, `aarch64`, `i686`, `armv7`, or `riscv64`.
-//!
-//! It can also contain these optional fields:
-//! - `notes`: Here you can add notes about the update, like release notes.
-//! - `pub_date`: must be formatted according to [RFC 3339](https://datatracker.ietf.org/doc/html/rfc3339#section-5.8) if present.
-//!
-//! Here is an example of the two expected JSON formats:
-//!
-//!  - **JSON for all platforms**
-//!
-//!    ```json
-//!    {
-//!      "version": "v1.0.0",
-//!      "notes": "Test version",
-//!      "pub_date": "2020-06-22T19:25:57Z",
-//!      "platforms": {
-//!        "macos-x86_64": {
-//!          "signature": "Content of app.tar.gz.sig",
-//!          "url": "https://github.com/username/reponame/releases/download/v1.0.0/app-x86_64.app.tar.gz",
-//!          "format": "app"
-//!        },
-//!        "macos-aarch64": {
-//!          "signature": "Content of app.tar.gz.sig",
-//!          "url": "https://github.com/username/reponame/releases/download/v1.0.0/app-aarch64.app.tar.gz",
-//!          "format": "app"
-//!        },
-//!        "linux-x86_64": {
-//!          "signature": "Content of app.AppImage.sig",
-//!          "url": "https://github.com/username/reponame/releases/download/v1.0.0/app-amd64.AppImage",
-//!          "format": "appimage"
-//!        },
-//!        "windows-x86_64": {
-//!          "signature": "Content of app-setup.exe.sig or app.msi.sig, depending on the chosen format",
-//!          "url": "https://github.com/username/reponame/releases/download/v1.0.0/app-x64-setup.exe",
-//!          "format": "nsis"
-//!        }
-//!      }
-//!    }
-//!    ```
-//!
-//!  - **JSON for one platform**
-//!
-//!    ```json
-//!    {
-//!      "version": "0.2.0",
-//!      "pub_date": "2020-09-18T12:29:53+01:00",
-//!      "url": "https://mycompany.example.com/myapp/releases/myrelease.tar.gz",
-//!      "signature": "Content of the relevant .sig file",
-//!      "format": "app",
-//!      "notes": "These are some release notes"
-//!    }
-//!    ```
-//!
-//!
-//! ## Update install mode on Windows
-//!
-//! You can specify which install mode to use on Windows using [`WindowsConfig::install_mode`] which can be one of:
-//!
-//! - [`"Passive"`](WindowsUpdateInstallMode::Passive): There will be a small window with a progress bar. The update will be installed without requiring any user interaction. Generally recommended and the default mode.
-//! - [`"BasicUi"`](WindowsUpdateInstallMode::BasicUi): There will be a basic user interface shown which requires user interaction to finish the installation.
-//! - [`"Quiet"`](WindowsUpdateInstallMode::Quiet): There will be no progress feedback to the user. With this mode the installer cannot request admin privileges by itself so it only works in user-wide installations or when your app itself already runs with admin privileges. Generally not recommended.
-//!
-//! ## Transport security
-//!
-//! Update endpoints and download URLs must use HTTPS. Plain `http` is rejected in release builds —
-//! no host is exempt, not even loopback addresses. It is allowed in debug builds to ease local
-//! development (with a warning that it will not work in release), and can be enabled in release for
-//! trusted, isolated networks via [`Config::dangerous_insecure_transport_protocol`]. Redirects that
-//! downgrade from `https` to `http` are refused.
-//!
-//! The updater will only follow up to 5 redirects to resolve a URL.
+//! Use HTTPS for feeds and payloads. Debug builds allow HTTP for local testing.
+//! Release builds require an explicit [`Config::dangerous_insecure_transport_protocol`]
+//! opt-in for HTTP. HTTPS requests cannot redirect to HTTP. The redirect limit
+//! is five hops.
 
 #![deny(missing_docs)]
 
@@ -158,7 +102,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    io::{Cursor, Read},
+    io::Read,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -413,7 +357,8 @@ impl UpdaterBuilder {
         self
     }
 
-    /// Add a header to the updater request.
+    /// Adds a header to both feed requests and package downloads.
+    /// Only use credentials that may be sent to all configured download hosts.
     pub fn header<K, V>(mut self, key: K, value: V) -> Result<Self>
     where
         HeaderName: TryFrom<K>,
@@ -533,23 +478,11 @@ pub struct Updater {
 }
 
 impl Updater {
-    /// Check for an update. Returns `None` if an update was not found, otherwise it will be `Some`.
+    /// Checks the configured feeds in order and returns the available update, if any.
     pub fn check(&self) -> Result<Option<Update>> {
-        // we want JSON only
         let mut headers = self.headers.clone();
         if !headers.contains_key(ACCEPT) {
-            headers.insert(ACCEPT, HeaderValue::from_str("application/json").unwrap());
-        }
-
-        // Set SSL certs for linux if they aren't available.
-        #[cfg(target_os = "linux")]
-        {
-            if std::env::var_os("SSL_CERT_FILE").is_none() {
-                std::env::set_var("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt");
-            }
-            if std::env::var_os("SSL_CERT_DIR").is_none() {
-                std::env::set_var("SSL_CERT_DIR", "/etc/ssl/certs");
-            }
+            headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
         }
 
         let mut remote_release: Option<RemoteRelease> = None;
@@ -571,13 +504,6 @@ impl Updater {
         let encoded_version = encoded_version.to_string();
 
         for url in &self.config.endpoints {
-            // replace {{current_version}}, {{target}} and {{arch}} in the provided URL
-            // this is useful if we need to query example
-            // https://releases.myapp.com/update/{{target}}/{{arch}}/{{current_version}}
-            // will be translated into ->
-            // https://releases.myapp.com/update/macos/aarch64/1.0.0
-            // The main objective is if the update URL is defined via the Cargo.toml
-            // the URL will be generated dynamically
             let url: Url = url
                 .to_string()
                 // url::Url automatically url-encodes the path components
@@ -593,67 +519,39 @@ impl Updater {
             // Reject insecure (non-HTTPS) endpoints unless explicitly allowed (debug build or the
             // `dangerous_insecure_transport_protocol` opt-in).
             if let Err(err) = ensure_secure_url(&url, dangerous_insecure) {
-                log::error!("skipping insecure update endpoint: {err}");
+                log::error!("Skipping insecure update endpoint");
                 last_error = Some(err);
                 continue;
             }
-
-            log::debug!("checking for updates {url}");
 
             let mut request = client.get(url).headers(headers.clone());
             if let Some(timeout) = self.timeout {
                 request = request.timeout(timeout);
             }
-            let response = request.send();
-
+            let response = request
+                .send()
+                .and_then(|response| response.error_for_status());
             match response {
-                Ok(res) => {
-                    if res.status().is_success() {
-                        // no updates found!
-                        if StatusCode::NO_CONTENT == res.status() {
-                            log::debug!("update endpoint returned 204 No Content");
-                            return Ok(None);
-                        };
-
-                        let update_response: serde_json::Value = res.json()?;
-                        log::debug!("update response: {update_response:?}");
-
-                        match serde_json::from_value::<RemoteRelease>(update_response)
-                            .map_err(Into::into)
-                        {
-                            Ok(release) => {
-                                log::debug!("parsed release response {release:?}");
-                                last_error = None;
-                                remote_release = Some(release);
-                                // we found a relase, break the loop
-                                break;
-                            }
-                            Err(err) => {
-                                log::error!("failed to deserialize update response: {err}");
-                                last_error = Some(err)
-                            }
+                Ok(response) if response.status() == StatusCode::NO_CONTENT => return Ok(None),
+                Ok(response) if response.status().is_success() => {
+                    match response.json::<RemoteRelease>() {
+                        Ok(release) => {
+                            remote_release = Some(release);
+                            break;
                         }
-                    } else {
-                        log::error!(
-                            "update endpoint did not respond with a successful status code"
-                        );
+                        Err(error) => last_error = Some(error.into()),
                     }
                 }
-                Err(err) => {
-                    log::error!("failed to check for updates: {err}");
-                    last_error = Some(err.into());
+                Ok(response) => {
+                    last_error = Some(Error::Network(format!(
+                        "Unexpected status: {}",
+                        response.status()
+                    )));
                 }
+                Err(error) => last_error = Some(error.into()),
             }
         }
-
-        // Last error is cleaned on success.
-        // Shouldn't be triggered if we had a successfull call
-        if let Some(error) = last_error {
-            return Err(error);
-        }
-
-        // Extracted remote metadata
-        let release = remote_release.ok_or(Error::ReleaseNotFound)?;
+        let release = remote_release.ok_or_else(|| last_error.unwrap_or(Error::ReleaseNotFound))?;
 
         let should_update = match self.version_comparator.as_ref() {
             Some(comparator) => comparator(self.current_version.clone(), release.clone()),
@@ -683,7 +581,7 @@ impl Updater {
     }
 }
 
-/// Information about an update and associted methods to perform the update.
+/// Release metadata and installation options.
 #[derive(Debug, Clone)]
 pub struct Update {
     /// Config used to check for this update.
@@ -713,7 +611,7 @@ pub struct Update {
 }
 
 impl Update {
-    /// Downloads the updater package, verifies it then return it as bytes.
+    /// Downloads the package and verifies its signature.
     ///
     /// Use [`Update::install`] to install it
     pub fn download(&self) -> Result<Vec<u8>> {
@@ -723,10 +621,10 @@ impl Update {
         )
     }
 
-    /// Downloads the updater package, verifies it then return it as bytes.
+    /// Downloads the package and verifies its signature.
     ///
-    /// Takes two callbacks, the first will be excuted when receiveing each chunk
-    /// while the second will be called only once when the download finishes.
+    /// Reports bytes per chunk and the optional total size. The finish callback
+    /// runs after the transfer, before signature verification.
     ///
     /// Use [`Update::install`] to install it
     pub fn download_extended<C: Fn(usize, Option<u64>), D: FnOnce()>(
@@ -745,10 +643,7 @@ impl Update {
         // set our headers
         let mut headers = self.headers.clone();
         if !headers.contains_key(ACCEPT) {
-            headers.insert(
-                ACCEPT,
-                HeaderValue::from_str("application/octet-stream").unwrap(),
-            );
+            headers.insert(ACCEPT, HeaderValue::from_static("application/octet-stream"));
         }
         if !headers.contains_key(USER_AGENT) {
             headers.insert(
@@ -778,7 +673,7 @@ impl Update {
         impl<R: Read, C: Fn(usize, Option<u64>)> Read for DownloadProgress<R, C> {
             fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
                 self.inner.read(buf).inspect(|&n| {
-                    if let Some(on_chunk) = &self.on_chunk {
+                    if let Some(on_chunk) = self.on_chunk.as_ref().filter(|_| n != 0) {
                         (on_chunk)(n, self.content_length);
                     }
                 })
@@ -811,23 +706,24 @@ impl Update {
             on_download_finish();
         }
 
-        let mut update_buffer = Cursor::new(&buffer);
-
-        verify_signature(&mut update_buffer, &self.signature, &self.config.pubkey).inspect_err(
-            |err| {
-                log::error!(
-                    "update signature verification failed for {}: {err}",
-                    self.version
-                )
-            },
-        )?;
-        log::info!("update {} passed signature verification", self.version);
-
+        self.verify_signature(&buffer)?;
         Ok(buffer)
     }
 
-    /// Installs the updater package downloaded by [`Update::download`]
+    fn verify_signature(&self, bytes: &[u8]) -> Result<()> {
+        let public_key = PublicKey::decode(&base64_to_string(&self.config.pubkey)?)?;
+        let signature = Signature::decode(&base64_to_string(&self.signature)?)?;
+        public_key.verify(bytes, &signature, true)?;
+        Ok(())
+    }
+
+    /// Verifies the supplied bytes against this release's signature before installation.
     pub fn install(&self, bytes: Vec<u8>) -> Result<()> {
+        self.verify_signature(&bytes)?;
+        self.install_verified(bytes)
+    }
+
+    fn install_verified(&self, bytes: Vec<u8>) -> Result<()> {
         log::info!("installing update {} ({})", self.version, self.format);
         match self.install_inner(bytes) {
             // On Windows the installer is spawned in a separate process and this process exits, so
@@ -846,183 +742,102 @@ impl Update {
     /// Downloads and installs the updater package
     pub fn download_and_install(&self) -> Result<()> {
         let bytes = self.download()?;
-        self.install(bytes)
+        self.install_verified(bytes)
     }
 
     /// Downloads and installs the updater package
     ///
-    /// Takes two callbacks, the first will be excuted when receiveing each chunk
-    /// while the second will be called only once when the download finishes.
+    /// Reports bytes per chunk and the optional total size. The finish callback
+    /// runs after the transfer, before signature verification.
     pub fn download_and_install_extended<C: Fn(usize, Option<u64>), D: FnOnce()>(
         &self,
         on_chunk: C,
         on_download_finish: D,
     ) -> Result<()> {
         let bytes = self.download_extended(on_chunk, on_download_finish)?;
-        self.install(bytes)
+        self.install_verified(bytes)
     }
 
-    // Windows
-    //
-    // ### Expected installers:
-    // │── [AppName]_[version]_x64.msi           # Application MSI
-    // │── [AppName]_[version]_x64-setup.exe           # NSIS installer
-    // └── ...
-    //
-    // NOTE: Unlike the macOS and Linux paths, installation on Windows is performed by spawning the
-    // verified NSIS/WiX installer in a separate process (after which this process exits). Atomicity
-    // and rollback are therefore delegated to that installer rather than handled here; the updater
-    // cannot snapshot and restore the previous installation on its own.
+    // The external installer owns rollback after the application exits.
     #[cfg(windows)]
     fn install_inner(&self, bytes: Vec<u8>) -> Result<()> {
         use std::{io::Write, os::windows::process::CommandExt, process::Command};
 
-        let extension = match self.format {
-            UpdateFormat::Nsis => ".exe",
-            UpdateFormat::Wix => ".msi",
-            _ => return Err(crate::Error::UnsupportedUpdateFormat),
+        let options = self.config.windows.as_ref();
+        let mode = options
+            .and_then(|w| w.install_mode.clone())
+            .unwrap_or_default();
+        let (extension, defaults) = match self.format {
+            UpdateFormat::Nsis => (".exe", mode.nsis_args()),
+            UpdateFormat::Wix => (".msi", mode.msiexec_args()),
+            _ => return Err(Error::UnsupportedUpdateFormat),
         };
-
-        let mut temp_file = tempfile::Builder::new().suffix(extension).tempfile()?;
-        temp_file.write_all(&bytes)?;
-        let (f, path) = temp_file.keep()?;
-        drop(f);
-
-        let system_root = std::env::var("SYSTEMROOT");
-        let powershell_path = system_root.as_ref().map_or_else(
-            |_| "powershell.exe".to_string(),
-            |p| format!("{p}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
-        );
-
+        let mut installer = tempfile::Builder::new().suffix(extension).tempfile()?;
+        installer.write_all(&bytes)?;
+        installer.as_file().sync_all()?;
+        let path = installer.into_temp_path();
+        let system = PathBuf::from(std::env::var_os("SystemRoot").ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, "SystemRoot is unset")
+        })?)
+        .join("System32");
+        let extra = options
+            .and_then(|w| w.installer_args.as_deref())
+            .unwrap_or_default();
+        let args = defaults
+            .iter()
+            .copied()
+            .chain(extra.iter().map(String::as_str))
+            .collect::<Vec<_>>();
+        let mut command = Command::new(system.join(r"WindowsPowerShell\v1.0\powershell.exe"));
         const CREATE_NO_WINDOW: u32 = 0x08000000;
+        // Keep paths and arguments out of PowerShell source, including when the
+        // user profile contains dollar signs, backticks or parentheses.
+        command
+            .creation_flags(CREATE_NO_WINDOW)
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+            ])
+            .env("GUIC_INSTALLER", path.as_os_str())
+            .env("GUIC_INSTALLER_ARGS", args.join(" "));
 
-        // we support 2 type of files exe & msi for now
-        // If it's an `exe` we expect an installer not a runtime.
         match self.format {
             UpdateFormat::Nsis => {
-                // we need to wrap the installer path in quotes for Start-Process
-                let mut installer_path = std::ffi::OsString::new();
-                installer_path.push("\"");
-                installer_path.push(&path);
-                installer_path.push("\"");
-
-                let installer_args = self
-                    .config
-                    .windows
-                    .as_ref()
-                    .and_then(|w| w.installer_args.clone())
-                    .unwrap_or_default();
-                let installer_args = [
-                    self.config
-                        .windows
-                        .as_ref()
-                        .and_then(|w| w.install_mode.clone())
-                        .unwrap_or_default()
-                        .nsis_args(),
-                    installer_args
-                        .iter()
-                        .map(AsRef::as_ref)
-                        .collect::<Vec<_>>()
-                        .as_slice(),
-                ]
-                .concat();
-
-                // Run the installer
-                let mut cmd = Command::new(powershell_path);
-                cmd.creation_flags(CREATE_NO_WINDOW)
-                    .args(["-NoProfile", "-WindowStyle", "Hidden"])
-                    .args(["Start-Process"])
-                    .arg(installer_path);
-                if !installer_args.is_empty() {
-                    cmd.arg("-ArgumentList").arg(installer_args.join(", "));
-                }
-                cmd.spawn().expect("installer failed to start");
-
-                std::process::exit(0);
+                command.arg(r#"
+                    $options = @{ FilePath = $env:GUIC_INSTALLER; ErrorAction = 'Stop' }
+                    if ($env:GUIC_INSTALLER_ARGS) { $options.ArgumentList = $env:GUIC_INSTALLER_ARGS }
+                    Start-Process @options
+                "#).spawn()?;
             }
             UpdateFormat::Wix => {
-                {
-                    // we need to wrap the current exe path in quotes for Start-Process
-                    let mut current_exe_arg = std::ffi::OsString::new();
-                    current_exe_arg.push("\"");
-                    current_exe_arg.push(current_exe()?);
-                    current_exe_arg.push("\"");
-
-                    let mut mis_path = std::ffi::OsString::new();
-                    mis_path.push("\"\"\"");
-                    mis_path.push(&path);
-                    mis_path.push("\"\"\"");
-
-                    let installer_args = self
-                        .config
-                        .windows
-                        .as_ref()
-                        .and_then(|w| w.installer_args.clone())
-                        .unwrap_or_default();
-                    let installer_args = [
-                        self.config
-                            .windows
-                            .as_ref()
-                            .and_then(|w| w.install_mode.clone())
-                            .unwrap_or_default()
-                            .msiexec_args(),
-                        installer_args
-                            .iter()
-                            .map(AsRef::as_ref)
-                            .collect::<Vec<_>>()
-                            .as_slice(),
-                    ]
-                    .concat();
-
-                    // run the installer and relaunch the application
-                    let powershell_install_res = Command::new(powershell_path)
-                        .creation_flags(CREATE_NO_WINDOW)
-                        .args(["-NoProfile", "-WindowStyle", "Hidden"])
-                        .args([
-                            "Start-Process",
-                            "-Wait",
-                            "-FilePath",
-                            "$env:SYSTEMROOT\\System32\\msiexec.exe",
-                            "-ArgumentList",
-                        ])
-                        .arg("/i,")
-                        .arg(&mis_path)
-                        .arg(format!(", {}, /promptrestart;", installer_args.join(", ")))
-                        .arg("Start-Process")
-                        .arg(current_exe_arg)
-                        .spawn();
-                    if powershell_install_res.is_err() {
-                        // fallback to running msiexec directly - relaunch won't be available
-                        // we use this here in case powershell fails in an older machine somehow
-                        let msiexec_path = system_root.as_ref().map_or_else(
-                            |_| "msiexec.exe".to_string(),
-                            |p| format!("{p}\\System32\\msiexec.exe"),
-                        );
-                        let _ = Command::new(msiexec_path)
-                            .arg("/i")
-                            .arg(mis_path)
-                            .args(installer_args)
-                            .arg("/promptrestart")
-                            .spawn();
-                    }
-
-                    std::process::exit(0);
+                let msiexec = system.join("msiexec.exe");
+                let result = command
+                    .env("GUIC_MSIEXEC", &msiexec)
+                    .env("GUIC_RELAUNCH", current_exe()?)
+                    .arg(r#"
+                        $arguments = '/i ' + [char]34 + $env:GUIC_INSTALLER + [char]34 + ' ' + $env:GUIC_INSTALLER_ARGS + ' /promptrestart'
+                        $process = Start-Process -Wait -PassThru -ErrorAction Stop -FilePath $env:GUIC_MSIEXEC -ArgumentList $arguments
+                        if ($process.ExitCode -eq 0) { Start-Process -FilePath $env:GUIC_RELAUNCH }
+                    "#)
+                    .spawn();
+                if result.is_err() {
+                    Command::new(msiexec)
+                        .arg("/i")
+                        .arg(&path)
+                        .args(args)
+                        .arg("/promptrestart")
+                        .spawn()?;
                 }
             }
             _ => unreachable!(),
         }
+        // Process exit skips destructors. On launch failure TempPath removes the file.
+        std::process::exit(0);
     }
 
-    // Linux (AppImage)
-    //
-    // ### Expected structure:
-    // ├── [AppName]_[version]_amd64.AppImage.tar.gz    # GZ generated by cargo-packager
-    // │   └──[AppName]_[version]_amd64.AppImage        # Application AppImage
-    // └── ...
-    //
-    // We should have an AppImage already installed to be able to copy and install
-    // the extract_path is the current AppImage path
-    // tmp_dir is where our new AppImage is found
     #[cfg(any(
         target_os = "linux",
         target_os = "dragonfly",
@@ -1031,57 +846,33 @@ impl Update {
         target_os = "openbsd"
     ))]
     fn install_inner(&self, bytes: Vec<u8>) -> Result<()> {
-        use std::fs;
+        use std::{fs, io::Write, os::unix::fs::PermissionsExt};
 
-        match self.format {
-            UpdateFormat::AppImage => {}
-            _ => return Err(crate::Error::UnsupportedUpdateFormat),
-        };
-
-        let extract_path_metadata = self.extract_path.metadata()?;
-        let tmp_dir_locations = vec![
-            Box::new(|| Some(std::env::temp_dir())) as Box<dyn FnOnce() -> Option<PathBuf>>,
-            Box::new(dirs::cache_dir),
-            Box::new(|| Some(self.extract_path.parent().unwrap().to_path_buf())),
-        ];
-
-        for tmp_dir_location in tmp_dir_locations {
-            if let Some(tmp_dir_root) = tmp_dir_location() {
-                use std::os::unix::fs::{MetadataExt, PermissionsExt};
-
-                let tmp_dir = tempfile::Builder::new()
-                    .prefix("current_app")
-                    .tempdir_in(tmp_dir_root)?;
-                let tmp_dir_metadata = tmp_dir.path().metadata()?;
-
-                if extract_path_metadata.dev() == tmp_dir_metadata.dev() {
-                    let mut perms = tmp_dir_metadata.permissions();
-                    perms.set_mode(0o700);
-                    fs::set_permissions(&tmp_dir, perms)?;
-
-                    let tmp_app_image = tmp_dir.path().join("current_app.AppImage");
-
-                    // get metadata to restore later
-                    let metadata = self.extract_path.metadata()?;
-
-                    // create a backup of our current app image
-                    fs::rename(&self.extract_path, &tmp_app_image)?;
-
-                    // if something went wrong during the extraction, we should restore previous app
-                    if let Err(err) = fs::write(&self.extract_path, bytes).and_then(|_| {
-                        fs::set_permissions(&self.extract_path, metadata.permissions())
-                    }) {
-                        fs::rename(tmp_app_image, &self.extract_path)?;
-                        return Err(err.into());
-                    }
-
-                    // early finish we have everything we need here
-                    return Ok(());
-                }
-            }
+        if !matches!(self.format, UpdateFormat::AppImage) {
+            return Err(Error::UnsupportedUpdateFormat);
         }
 
-        Err(Error::TempDirNotOnSameMountPoint)
+        let target = &self.extract_path;
+        let metadata = fs::symlink_metadata(target)?;
+        if !metadata.is_file() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "The AppImage target must be a regular file",
+            )
+            .into());
+        }
+        let parent = target.parent().ok_or(Error::FailedToDetermineExtractPath)?;
+        // Stage on the same filesystem. A failed write or rename leaves the old image intact.
+        let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+        staged.write_all(&bytes)?;
+        staged
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(
+                metadata.permissions().mode() & 0o777,
+            ))?;
+        staged.as_file().sync_all()?;
+        staged.persist(target)?;
+        Ok(())
     }
 
     #[cfg(target_os = "macos")]
@@ -1093,7 +884,7 @@ impl Update {
     }
 }
 
-/// Check for an update using the provided
+/// Checks for an update using the supplied version and configuration.
 pub fn check_update(current_version: Version, config: crate::Config) -> Result<Option<Update>> {
     UpdaterBuilder::new(current_version, config)
         .build()?
@@ -1147,54 +938,16 @@ fn extract_path_from_executable(executable_path: &Path) -> Result<PathBuf> {
         .map(PathBuf::from)
         .ok_or(Error::FailedToDetermineExtractPath)?;
 
-    // MacOS example binary is in /Applications/TestApp.app/Contents/MacOS/myApp
-    // We need to get /Applications/<app>.app
-    // TODO(lemarier): Need a better way here
-    // Maybe we could search for <*.app> to get the right path
     #[cfg(target_os = "macos")]
-    if extract_path
-        .display()
-        .to_string()
-        .contains("Contents/MacOS")
-    {
+    if extract_path.ends_with("Contents/MacOS") {
         return extract_path
-            .parent()
-            .map(PathBuf::from)
-            .ok_or(Error::FailedToDetermineExtractPath)?
-            .parent()
+            .ancestors()
+            .nth(2)
             .map(PathBuf::from)
             .ok_or(Error::FailedToDetermineExtractPath);
     }
 
     Ok(extract_path)
-}
-
-// Validate signature
-// need to be public because its been used
-// by our tests in the bundler
-//
-// NOTE: The buffer position is not reset.
-fn verify_signature<R>(
-    archive_reader: &mut R,
-    release_signature: &str,
-    pub_key: &str,
-) -> Result<bool>
-where
-    R: Read,
-{
-    // we need to convert the pub key
-    let pub_key_decoded = base64_to_string(pub_key)?;
-    let public_key = PublicKey::decode(&pub_key_decoded)?;
-    let signature_base64_decoded = base64_to_string(release_signature)?;
-    let signature = Signature::decode(&signature_base64_decoded)?;
-
-    // read all bytes until EOF in the buffer
-    let mut data = Vec::new();
-    archive_reader.read_to_end(&mut data)?;
-
-    // Validate signature or bail out
-    public_key.verify(&data, &signature, true)?;
-    Ok(true)
 }
 
 fn base64_to_string(base64_string: &str) -> Result<String> {
@@ -1209,13 +962,13 @@ fn base64_to_string(base64_string: &str) -> Result<String> {
 /// security or exceed a small redirect budget.
 ///
 /// Cross-host HTTPS redirects (e.g. GitHub release downloads served from a different host) are
-/// allowed, but a redirect to a non-HTTPS URL is rejected unless `allow_insecure` is set.
+/// allowed. HTTPS requests may never redirect to HTTP.
 fn http_client(allow_insecure: bool) -> Result<Client> {
     let policy = reqwest::redirect::Policy::custom(move |attempt| {
-        if attempt.previous().len() >= 5 {
+        if attempt.previous().len() > 5 {
             return attempt.error("too many redirects while retrieving update");
         }
-        if ensure_secure_url(attempt.url(), allow_insecure).is_ok() {
+        if redirect_allowed(attempt.previous(), attempt.url(), allow_insecure) {
             attempt.follow()
         } else {
             attempt.error(
@@ -1230,14 +983,24 @@ fn http_client(allow_insecure: bool) -> Result<Client> {
         .map_err(Into::into)
 }
 
+fn redirect_allowed(previous: &[Url], next: &Url, allow_insecure: bool) -> bool {
+    if next.scheme() != "https" && previous.last().is_some_and(|url| url.scheme() == "https") {
+        return false;
+    }
+    ensure_secure_url(next, allow_insecure).is_ok()
+}
+
 /// Reject a URL that is not served over a secure transport, unless insecure transport is allowed
 /// (debug build or the `dangerous_insecure_transport_protocol` opt-in). Warns when an insecure URL
 /// is only tolerated because this is a debug build.
 fn ensure_secure_url(url: &Url, allow_insecure: bool) -> Result<()> {
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(Error::InsecureTransport(url.clone()));
+    }
     if !allow_insecure && url.scheme() != "https" {
         #[cfg(debug_assertions)]
         log::warn!(
-                "using insecure transport for `{url}`: this is tolerated in debug builds only. \
+                "Using HTTP for a debug build. \
                  Release builds will reject it unless `dangerous_insecure_transport_protocol` is enabled."
             );
         #[cfg(not(debug_assertions))]
@@ -1245,4 +1008,20 @@ fn ensure_secure_url(url: &Url, allow_insecure: bool) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod transport_tests {
+    use super::*;
+
+    #[test]
+    fn insecure_opt_in_never_allows_a_downgrade() {
+        let http = Url::parse("http://localhost/feed").unwrap();
+        let https = Url::parse("https://example.org/app").unwrap();
+        let local = Url::parse("file:///app").unwrap();
+        assert!(redirect_allowed(std::slice::from_ref(&http), &https, false));
+        assert!(redirect_allowed(std::slice::from_ref(&http), &http, true));
+        assert!(!redirect_allowed(std::slice::from_ref(&https), &http, true));
+        assert!(!redirect_allowed(&[http], &local, true));
+    }
 }

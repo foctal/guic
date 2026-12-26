@@ -1,6 +1,6 @@
 [package]
 name = "guic-packager"
-version = "0.1.0"
+version = "0.1.1"
 description = "Executable packager and bundler distributed as a CLI and library."
 authors = [
     "CrabNebula Ltd.",
@@ -52,7 +52,7 @@ platform-certs = ["ureq/platform-verifier"]
 [dependencies]
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json.workspace = true
 dunce = "1"
 dirs = "7.0"
 semver = "1"
@@ -98,6 +98,9 @@ image = { version = "0.25", default-features = false, features = [
 ] }
 tempfile = "3"
 plist = "1"
+
+[target."cfg(target_os = \"macos\")".dependencies]
+uuid = { version = "1", features = ["v4"] }
 
 [target."cfg(target_os = \"windows\")".dependencies]
 windows-registry = "0.6"

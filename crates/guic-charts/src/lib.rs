@@ -369,7 +369,7 @@ pub enum ChartInteractionCommand {
     Pan(f64),
     /// Zoom around a domain coordinate by a positive factor.
     Zoom {
-        /// Domain coordinate kept stationary while zooming.
+        /// Center of the new viewport before clamping to the data bounds.
         center: f64,
         /// Positive magnification factor.
         factor: f64,
@@ -413,18 +413,26 @@ impl ChartInteractionState {
     /// Sets and clamps a visible point-index domain.
     pub fn set_domain(&mut self, domain: ChartAxis, point_count: usize) {
         self.domain = clamp_domain(domain, point_count);
+        self.clamp_selection(point_count);
+    }
+
+    fn clamp_selection(&mut self, point_count: usize) {
+        self.selected_index = self
+            .selected_index
+            .and_then(|index| point_count.checked_sub(1).map(|last| index.min(last)));
     }
 
     /// Pans the visible domain by a point-index delta.
     pub fn pan(&mut self, delta: f64, point_count: usize) {
-        let Some(domain) = self.domain else {
-            return;
-        };
-        self.domain = clamp_domain(domain.pan(delta), point_count);
+        self.clamp_selection(point_count);
+        self.domain = self
+            .domain
+            .and_then(|domain| clamp_domain(domain.pan(delta), point_count));
     }
 
     /// Zooms the visible domain around a point-index center.
     pub fn zoom(&mut self, center: f64, factor: f64, point_count: usize) {
+        self.clamp_selection(point_count);
         if point_count == 0 {
             self.domain = None;
             return;
@@ -450,12 +458,11 @@ impl ChartInteractionState {
 
     /// Selects the first visible point, or clears selection for empty data.
     pub fn select_first_visible(&mut self, point_count: usize) {
-        self.selected_index = self
+        self.domain = self
             .domain
-            .and_then(|domain| (point_count > 0).then_some(domain.min.floor().max(0.0) as usize));
-        if self.domain.is_none() && point_count > 0 {
-            self.selected_index = Some(0);
-        }
+            .and_then(|domain| clamp_domain(domain, point_count));
+        self.selected_index =
+            (point_count > 0).then(|| self.domain.map_or(0, |domain| domain.min.floor() as usize));
     }
 
     /// Applies a standard interaction command.
@@ -465,7 +472,10 @@ impl ChartInteractionState {
             ChartInteractionCommand::Zoom { center, factor } => {
                 self.zoom(center, factor, point_count);
             }
-            ChartInteractionCommand::ResetView => self.reset_view(),
+            ChartInteractionCommand::ResetView => {
+                self.reset_view();
+                self.clamp_selection(point_count);
+            }
             ChartInteractionCommand::PreviousPoint => self.move_selection(-1, point_count),
             ChartInteractionCommand::NextPoint => self.move_selection(1, point_count),
             ChartInteractionCommand::FirstVisiblePoint => self.select_first_visible(point_count),
@@ -483,6 +493,9 @@ fn clamp_domain(domain: ChartAxis, point_count: usize) -> Option<ChartAxis> {
     let maximum = point_count.saturating_sub(1) as f64;
     if maximum == 0.0 {
         return Some(ChartAxis::new(0.0, 1.0));
+    }
+    if !domain.min.is_finite() || !domain.max.is_finite() {
+        return Some(ChartAxis::new(0., 1.));
     }
     let span = domain.span().clamp(1.0, maximum);
     let min = domain.min.clamp(0.0, maximum - span);
@@ -4917,6 +4930,33 @@ mod tests {
         assert_eq!(state.domain(), None);
         state.move_selection(1, 0);
         assert_eq!(state.selected_index(), None);
+    }
+
+    #[test]
+    fn selection_follows_a_shrinking_dataset() {
+        let mut state = ChartInteractionState::new();
+        state.set_domain(ChartAxis::new(50., 60.), 100);
+        state.select_first_visible(3);
+        assert_eq!(state.selected_index(), Some(0));
+        assert_eq!(state.domain(), Some(ChartAxis::new(0., 2.)));
+        state.apply(ChartInteractionCommand::LastPoint, 3);
+        state.pan(1., 1);
+        assert_eq!(state.selected_index(), Some(0));
+        state.set_domain(ChartAxis::new(0., 1.), 0);
+        assert_eq!(state.selected_index(), None);
+    }
+
+    #[test]
+    fn invalid_literal_domain_does_not_panic() {
+        let mut state = ChartInteractionState::new();
+        state.set_domain(
+            ChartAxis {
+                min: f64::NAN,
+                max: 1.,
+            },
+            5,
+        );
+        assert_eq!(state.domain(), Some(ChartAxis::new(0., 1.)));
     }
 
     #[test]

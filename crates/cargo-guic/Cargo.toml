@@ -1,6 +1,6 @@
 [package]
 name = "cargo-guic"
-version = "0.2.1"
+version = "0.2.2"
 description = "Development and packaging orchestration for GUIC applications."
 edition.workspace = true
 license.workspace = true
@@ -15,7 +15,7 @@ anyhow.workspace = true
 cargo_metadata = "0.23"
 cargo-config2 = "0.1.45"
 
-cargo-packager = { package = "guic-packager", version = "0.1.0", path = "../guic-packager", default-features = false, features = ["rustls-tls"] }
+cargo-packager = { package = "guic-packager", version = "0.1.1", path = "../guic-packager", default-features = false, features = ["rustls-tls"] }
 clap = { version = "4", features = ["derive"] }
 ctrlc = { version = "3", features = ["termination"] }
 fs2 = "0.4"
@@ -33,7 +33,7 @@ ignore = "0.4"
 base64 = "0.22"
 minisign = "0.7"
 semver = "1"
-url = "2"
+url = "2.5.9"
 flate2 = "1"
 tar = "0.4"
 plist = "1"
@@ -46,4 +46,4 @@ libc = "0.2"
 workspace = true
 
 [dev-dependencies]
-cargo-packager-updater = { package = "guic-packager-updater", version = "0.1.0", path = "../guic-packager-updater" }
+cargo-packager-updater = { package = "guic-packager-updater", version = "0.1.1", path = "../guic-packager-updater" }

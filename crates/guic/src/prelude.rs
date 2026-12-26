@@ -4,7 +4,7 @@
 //!
 //! ```no_run
 //! use guic::prelude::*;
-//! use gpui::{ParentElement as _, div};
+//! use guic::gpui::{ParentElement as _, div};
 //!
 //! struct Dashboard;
 //!

@@ -41,7 +41,7 @@ pub(crate) struct Cli {
     #[clap(short, long, global = true)]
     quiet: bool,
 
-    /// The package fromats to build.
+    /// The package formats to build.
     #[clap(short, long, value_enum, value_delimiter = ',')]
     formats: Option<Vec<PackageFormat>>,
     /// A configuration to read, which could be a JSON file,
@@ -51,11 +51,20 @@ pub(crate) struct Cli {
     /// `[package.metadata.packager]` in `Cargo.toml` files.
     #[clap(short, long)]
     config: Option<String>,
-    /// Load a private key from a file or a string to sign the generated ouptuts.
-    #[clap(short = 'k', long, env = "CARGO_PACKAGER_SIGN_PRIVATE_KEY")]
+    /// Load a private key from a file or a string to sign the generated outputs.
+    #[clap(
+        short = 'k',
+        long,
+        hide_env_values = true,
+        env = "CARGO_PACKAGER_SIGN_PRIVATE_KEY"
+    )]
     private_key: Option<String>,
     /// The password for the signing private key.
-    #[clap(long, env = "CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD")]
+    #[clap(
+        long,
+        hide_env_values = true,
+        env = "CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD"
+    )]
     password: Option<String>,
     /// Which packages to use from the current workspace.
     #[clap(short, long, value_delimiter = ',')]
@@ -92,13 +101,11 @@ pub(crate) struct Cli {
 
 #[tracing::instrument(level = "trace", skip(cli))]
 fn run_cli(cli: Cli) -> Result<()> {
-    tracing::trace!(cli= ?cli);
-
     // run subcommand and exit if one was specified,
     // otherwise run the default packaging command
     if let Some(command) = cli.command {
         match command {
-            Commands::Signer(opts) => signer::command(opts)?,
+            Commands::Signer(opts) => signer::command(opts, cli.quiet)?,
         }
         return Ok(());
     }
@@ -106,20 +113,15 @@ fn run_cli(cli: Cli) -> Result<()> {
     let configs = config::detect_configs(&cli)?;
 
     if configs.is_empty() {
-        tracing::error!("Couldn't detect a valid configuration file or all configurations are disabled! Nothing to do here.");
-        std::process::exit(1);
+        return Err(Error::NoEnabledConfig);
     }
 
     let cli_out_dir = cli
         .out_dir
         .as_ref()
         .map(|p| {
-            if p.exists() {
-                dunce::canonicalize(p).map_err(|e| Error::IoWithPath(p.clone(), e))
-            } else {
-                fs::create_dir_all(p).map_err(|e| Error::IoWithPath(p.clone(), e))?;
-                Ok(p.to_owned())
-            }
+            fs::create_dir_all(p).map_err(|e| Error::IoWithPath(p.clone(), e))?;
+            dunce::canonicalize(p).map_err(|e| Error::IoWithPath(p.clone(), e))
         })
         .transpose()?;
 
@@ -144,8 +146,6 @@ fn run_cli(cli: Cli) -> Result<()> {
     let mut outputs = Vec::new();
     let mut signatures = Vec::new();
     for (config_dir, mut config) in configs {
-        tracing::trace!(config = ?config);
-
         if let Some(dir) = &cli_out_dir {
             config.out_dir.clone_from(dir)
         }
@@ -173,7 +173,8 @@ fn run_cli(cli: Cli) -> Result<()> {
             config.log_level.replace(level);
         }
 
-        if let Some(path) = config_dir {
+        let original_dir = std::env::current_dir()?;
+        if let Some(path) = config_dir.as_ref() {
             // change the directory to the config being built
             // so paths will be read relative to it
             let parent = path
@@ -183,16 +184,16 @@ fn run_cli(cli: Cli) -> Result<()> {
                 .map_err(|e| Error::IoWithPath(parent.to_path_buf(), e))?;
         }
 
-        // create the packages
-        let mut packages = package(&config)?;
-
-        // sign the packages
-        if let Some(signing_config) = &signing_config {
-            let s = sign_outputs(signing_config, &mut packages)?;
-            signatures.extend(s);
+        let result = package(&config).and_then(|mut packages| {
+            if let Some(signing_config) = &signing_config {
+                signatures.extend(sign_outputs(signing_config, &mut packages)?);
+            }
+            Ok(packages)
+        });
+        if config_dir.is_some() {
+            std::env::set_current_dir(original_dir)?;
         }
-
-        outputs.extend(packages);
+        outputs.extend(result?);
     }
 
     // flatten paths
@@ -242,12 +243,17 @@ where
     A: Into<OsString> + Clone,
 {
     if let Err(e) = try_run(args, bin_name) {
-        tracing::error!("{}", e);
+        if let Error::Clap(error) = e {
+            error.exit();
+        }
+        eprintln!("{e}");
         std::process::exit(1);
     }
 }
 
-/// Try run the packager CLI
+/// Runs the packager CLI and returns argument and configuration errors to the caller.
+/// File-based configurations temporarily change the process working directory.
+/// Run the executable in a separate process if other threads use relative paths.
 pub fn try_run<I, A>(args: I, bin_name: Option<String>) -> Result<()>
 where
     I: IntoIterator<Item = A>,
@@ -257,7 +263,7 @@ where
         Some(bin_name) => Cli::command().bin_name(bin_name),
         None => Cli::command(),
     };
-    let matches = cli.get_matches_from(args);
+    let matches = cli.try_get_matches_from(args)?;
     let cli = Cli::from_arg_matches(&matches).map_err(|e| {
         e.format(&mut match &bin_name {
             Some(bin_name) => Cli::command().bin_name(bin_name),
@@ -267,10 +273,28 @@ where
 
     if !cli.quiet {
         init_tracing_subscriber(cli.verbose);
-        if std::env::var_os("CARGO_TERM_COLOR").is_none() {
-            std::env::set_var("CARGO_TERM_COLOR", "always");
-        }
     }
 
     run_cli(cli)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn try_run_returns_errors_to_the_host() {
+        assert!(matches!(
+            try_run(["--quiet", "signer", "generate", "--ci"], None),
+            Err(Error::Clap(_))
+        ));
+        assert!(matches!(
+            try_run(["--unknown-option"], None),
+            Err(Error::Clap(_))
+        ));
+        assert!(matches!(
+            try_run(["--quiet", "--config", "[]"], None),
+            Err(Error::NoEnabledConfig)
+        ));
+    }
 }

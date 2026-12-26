@@ -1,6 +1,6 @@
 [package]
 name = "guic-packager-updater"
-version = "0.1.0"
+version = "0.1.1"
 description = "Rust executable updater."
 authors = ["CrabNebula Ltd.", "Tauri Programme within The Commons Conservancy"]
 edition = "2021"
@@ -31,14 +31,13 @@ rustls = { version = "0.23", default-features = false, features = [
 ], optional = true }
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json.workspace = true
 dunce = "1"
-dirs = "7.0"
 semver = "1"
 base64 = "0.23"
 time = { version = "0.3", features = ["parsing", "formatting"] }
 http = "1"
-url = { version = "2", features = ["serde"] }
+url = { version = "2.5.9", features = ["serde"] }
 minisign-verify = "0.2"
 tempfile = "3.12"
 log = "0.4"

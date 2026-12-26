@@ -58,9 +58,11 @@ impl Sidecars {
     }
     /// Creates a command without invoking a shell. Arguments preserve OS encoding.
     pub fn command(&self, name: &str) -> Result<SidecarCommand> {
-        Ok(SidecarCommand {
-            command: Command::new(self.resolve(name)?),
-        })
+        let mut command = Command::new(self.resolve(name)?);
+        if cfg!(target_os = "linux") {
+            command.env_remove("XDG_ACTIVATION_TOKEN");
+        }
+        Ok(SidecarCommand { command })
     }
 }
 
@@ -359,6 +361,22 @@ mod tests {
         }
         Ok(())
     }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn sidecars_do_not_inherit_startup_tokens() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let app = directory.path().join("app");
+        std::fs::write(&app, "app")?;
+        let command = Sidecars::beside(app)?.command("app")?;
+        assert!(
+            command
+                .command
+                .get_envs()
+                .any(|(key, value)| { key == "XDG_ACTIVATION_TOKEN" && value.is_none() })
+        );
+        Ok(())
+    }
+
     #[cfg(unix)]
     #[test]
     fn cancellation_reaps_process_and_arguments_are_literal() -> Result<()> {

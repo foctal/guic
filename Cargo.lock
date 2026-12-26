@@ -400,7 +400,7 @@ dependencies = [
  "futures-lite",
  "parking",
  "polling",
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "slab",
  "windows-sys 0.61.2",
 ]
@@ -442,7 +442,7 @@ dependencies = [
  "cfg-if",
  "event-listener",
  "futures-lite",
- "rustix 1.1.4",
+ "rustix 1.1.7",
 ]
 
 [[package]]
@@ -468,7 +468,7 @@ dependencies = [
  "cfg-if",
  "futures-core",
  "futures-io",
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "signal-hook-registry",
  "slab",
  "windows-sys 0.61.2",
@@ -904,7 +904,7 @@ checksum = "4dbf9978365bac10f54d1d4b04f7ce4427e51f71d61f2fe15e3fed5166474df7"
 dependencies = [
  "bitflags 2.11.1",
  "polling",
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "slab",
  "tracing",
 ]
@@ -916,7 +916,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "138efcf0940a02ebf0cc8d1eff41a1682a46b431630f4c52450d6265876021fa"
 dependencies = [
  "calloop",
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "wayland-backend",
  "wayland-client",
 ]
@@ -943,7 +943,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-guic"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2036,11 +2036,10 @@ dependencies = [
 
 [[package]]
 name = "event-listener"
-version = "5.4.1"
+version = "5.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e13b66accf52311f30a0db42147dadea9850cb48cd070028831ae5f5d4b856ab"
+checksum = "5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2"
 dependencies = [
- "concurrent-queue",
  "parking",
  "pin-project-lite",
 ]
@@ -2534,7 +2533,7 @@ version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
 dependencies = [
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "windows-link 0.2.1",
 ]
 
@@ -2851,7 +2850,7 @@ dependencies = [
 
 [[package]]
 name = "guic"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "guic-assets",
@@ -2870,7 +2869,7 @@ dependencies = [
 
 [[package]]
 name = "guic-assets"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "guic-gpui",
  "serde",
@@ -2894,7 +2893,7 @@ dependencies = [
 
 [[package]]
 name = "guic-charts"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "guic-core",
  "guic-gpui",
@@ -2903,7 +2902,7 @@ dependencies = [
 
 [[package]]
 name = "guic-components"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "chrono",
  "diffy",
@@ -2920,7 +2919,7 @@ dependencies = [
 
 [[package]]
 name = "guic-core"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "guic-gpui",
  "guic-tokens",
@@ -2935,7 +2934,7 @@ dependencies = [
 
 [[package]]
 name = "guic-editor"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "guic-core",
  "guic-gpui",
@@ -3016,9 +3015,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "090392247f7907ed435f6022d71fe0612235a3cdf1d5788ebe9dc2a73b4214d1"
+checksum = "68784128ca9eb8ba0a2f535c14958ca4b711c209b84f672151808930fbc10d8b"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3100,15 +3099,15 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-assets"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d356c67ba0522bd71b833a02ecf3dc0d44aa582c9d344ab3f0c876db4cfb4269"
+checksum = "9576946bf6b7caeab287c44b7c416a3475a1ac733365cbde25002f2811a31944"
 
 [[package]]
 name = "guic-gpui-collections"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3d1f3428ae60e5baec258ce03841ae8d4ee730a2271249c7d53f68e4b3275e8"
+checksum = "8e8ea1341d4ce598162c92342ef703d7712c0ab51bb9b3e238e780adb86454ef"
 dependencies = [
  "guic-gpui-util",
  "indexmap",
@@ -3117,9 +3116,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-derive-refineable"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "996d5028cd2926baa24f72fd5fe08b2cb336861f789d9973dfbd86566ddffc5a"
+checksum = "93e3041b0530210c4b9c927693dd01c4486e6de3f6c1036356b0ef42ed81c5a7"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3128,9 +3127,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-http-client"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4701073a40314456a0359791498f8cd09b22e6676870cfdd4194f44dd3a96804"
+checksum = "c4a197d06c4e75277a191e88b2579b9a0b1db52c8a274e0eef660092baac46af"
 dependencies = [
  "anyhow",
  "async-compression",
@@ -3149,9 +3148,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-linux"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c2897df97c01a967283a355dc2ccf9a53031df42b8eecbfcee53e1ba4cc9d3d"
+checksum = "d3b0b0b9e09209476b1c9a8326a9440a808793c43c817784c65c6c152b37d1df"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -3201,9 +3200,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-macos"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf9510bd844d1278d2a83074c1e8c7a5635fdb489babf997b2a982e2257a621b"
+checksum = "a6072addaeb87732ec60b73047df3321a46f3e805b4a628ba2e3f5e0306c7dd3"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -3251,9 +3250,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-macros"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ece6fe9c4215aa5399734fd8312f2aff0cfe60288f04c4f0239ddac64697225e"
+checksum = "2a63152a3b35023bf8501d492773d7e64b196c8c2da5188ea1a6411b6556e082"
 dependencies = [
  "heck 0.5.0",
  "proc-macro2",
@@ -3263,9 +3262,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-media"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ac001bda41941adaeb0c6141f1b2e1043da200de72353895708531f63cc9aab8"
+checksum = "4c467018dd2751e30d92aca54e08f23778defa34e6852ef146b7127496c0c974"
 dependencies = [
  "anyhow",
  "bindgen",
@@ -3279,9 +3278,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-platform"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d45c5dfbae0617a4965537b1577cfe277685e3c6dd03643321e0f63a9bb9b47"
+checksum = "c2ecb3f609f198654c02985a8988d1ca9c832363a1348da37fba11460e91e6a1"
 dependencies = [
  "console_error_panic_hook",
  "guic-gpui",
@@ -3293,18 +3292,18 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-refineable"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7500352ea5dbbdf6ef554c6125499afc1e0a2477def8d95371ec42fd64eda968"
+checksum = "eb1bc95ee101360d4a895524b0b3bf90826e0fd7bbf8e5a2f6a0d750844ee19d"
 dependencies = [
  "guic-gpui-derive-refineable",
 ]
 
 [[package]]
 name = "guic-gpui-scheduler"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8c25a93f16d2950b7313039ff325fe73ec7ccc1bc8e92adedbdb15feea28dec"
+checksum = "2766c1f53391bcc85769a14495931a8b8086ad733a833064888ea88a530527d2"
 dependencies = [
  "async-task",
  "backtrace",
@@ -3318,9 +3317,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-shared-string"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "350fd31a26bc086c0d5bd42725445ec48665f3438cf48a86dfd37e13ab4a6f72"
+checksum = "a92c0afafaddec6ee34e8959b7823bf5bff63649c9e32b42fe9ec6e9db51bd80"
 dependencies = [
  "schemars",
  "serde",
@@ -3329,9 +3328,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-sum-tree"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6dc6f10462b05c9fdaa928a342089e421f2bbf66b31661ff6472761c96e1c3c6"
+checksum = "fd070ce28dfbab20ec487513cf3b82f73cefad7a02d9618d3a9efdee644f8773"
 dependencies = [
  "heapless",
  "log",
@@ -3341,9 +3340,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-util"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82e017b916a4768611c5a17cf7ab029c9ee7c4e94ab8492f8317bc41834b3194"
+checksum = "8e7e274394b386b480de39f3ed84062a95d848709eb27287482f836c5b33e339"
 dependencies = [
  "anyhow",
  "log",
@@ -3352,9 +3351,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-web"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc0714fbec55bfc1b761ef21437c8b974e09b4aa000ecea0fb576e2a356ecc29"
+checksum = "63914aeb1ca09dbf74823ba8b86fec43faf31dbecfc1ed1c816eecccdb8d9c1a"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -3376,9 +3375,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-wgpu"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce97e91bce1abecdf35f0a0b2e8579b36dfc8dd3511f11f30f3a5fdbb9dc6fcb"
+checksum = "c8c2cbbfa87798459300b4b0aabc592fe7a6edb08cfa55dede329f0fb5f26d2f"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -3408,9 +3407,9 @@ dependencies = [
 
 [[package]]
 name = "guic-gpui-windows"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18d57ad16ebe310ffaedca69d67f3c9bfa8aaf02ea76e02215137d634b1aea83"
+checksum = "6f6e5b75c4bc6b84657f086be66b7b46c9d6d455919428b658ae9b6431ff0bde"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -3438,7 +3437,7 @@ dependencies = [
 
 [[package]]
 name = "guic-icons"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "guic-gpui",
  "guic-tokens",
@@ -3446,7 +3445,7 @@ dependencies = [
 
 [[package]]
 name = "guic-macros"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "quote",
  "syn 2.0.117",
@@ -3454,7 +3453,7 @@ dependencies = [
 
 [[package]]
 name = "guic-native"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3479,7 +3478,7 @@ dependencies = [
 
 [[package]]
 name = "guic-packager"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ar",
  "base16ct",
@@ -3539,10 +3538,9 @@ dependencies = [
 
 [[package]]
 name = "guic-packager-updater"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
- "dirs 7.0.0",
  "dunce",
  "flate2",
  "guic-packager-utils",
@@ -3591,7 +3589,7 @@ dependencies = [
 
 [[package]]
 name = "guic-tokens"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "guic-gpui",
  "schemars",
@@ -3603,7 +3601,7 @@ dependencies = [
 
 [[package]]
 name = "guic-webview"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "guic-gpui",
@@ -3699,9 +3697,9 @@ dependencies = [
 
 [[package]]
 name = "heapless"
-version = "0.9.3"
+version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "25ba4bd83f9415b58b4ed8dc5714c76e626a105be4646c02630ad730ad3b5aa4"
+checksum = "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2"
 dependencies = [
  "hash32",
  "stable_deref_trait",
@@ -4438,9 +4436,9 @@ checksum = "34b357333733e8260735ba5894eb928c02ecc69c78715f01a8019e7fa7f2db4c"
 
 [[package]]
 name = "libc"
-version = "0.2.186"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libfuzzer-sys"
@@ -5876,9 +5874,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"
@@ -5946,7 +5944,7 @@ dependencies = [
  "concurrent-queue",
  "hermit-abi",
  "pin-project-lite",
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "windows-sys 0.61.2",
 ]
 
@@ -6770,9 +6768,9 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.4"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags 2.11.1",
  "errno",
@@ -7099,10 +7097,11 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.150"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8014e44b4736ed0538adeecded0fce2a272f22dc9578a7eb6b2d9993c74cfb9"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash 0.2.0",
  "indexmap",
  "itoa",
  "memchr",
@@ -7810,7 +7809,7 @@ dependencies = [
  "fastrand",
  "getrandom 0.4.2",
  "once_cell",
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "windows-sys 0.61.2",
 ]
 
@@ -8887,7 +8886,7 @@ dependencies = [
  "cc",
  "downcast-rs",
  "log",
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "scoped-tls",
  "smallvec",
  "wayland-sys",
@@ -8900,7 +8899,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "645c7c96bb74690c3189b5c9cb4ca1627062bb23693a4fad9d8c3de958260144"
 dependencies = [
  "bitflags 2.11.1",
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "wayland-backend",
  "wayland-scanner",
 ]
@@ -8911,7 +8910,7 @@ version = "0.31.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a52d18780be9b1314328a3de5f930b73d2200112e3849ca6cb11822793fb34d"
 dependencies = [
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "wayland-client",
  "xcursor",
 ]
@@ -10002,7 +10001,7 @@ dependencies = [
  "as-raw-xcb-connection",
  "gethostname",
  "libc",
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "x11rb-protocol",
  "xcursor",
 ]
@@ -10020,7 +10019,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32e45ad4206f6d2479085147f02bc2ef834ac85886624a23575ae137c8aa8156"
 dependencies = [
  "libc",
- "rustix 1.1.4",
+ "rustix 1.1.7",
 ]
 
 [[package]]
@@ -10154,7 +10153,7 @@ dependencies = [
  "hex",
  "libc",
  "ordered-stream",
- "rustix 1.1.4",
+ "rustix 1.1.7",
  "serde",
  "serde_repr",
  "tracing",

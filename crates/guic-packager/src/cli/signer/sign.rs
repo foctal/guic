@@ -13,10 +13,19 @@ use crate::cli::{Error, Result};
 #[clap(about = "Sign a file")]
 pub struct Options {
     /// Load the private key from a file or a string.
-    #[clap(short = 'k', long, env = "CARGO_PACKAGER_SIGN_PRIVATE_KEY")]
-    private_key: Option<String>,
+    #[clap(
+        short = 'k',
+        long,
+        hide_env_values = true,
+        env = "CARGO_PACKAGER_SIGN_PRIVATE_KEY"
+    )]
+    private_key: String,
     /// The password for the private key.
-    #[clap(long, env = "CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD")]
+    #[clap(
+        long,
+        hide_env_values = true,
+        env = "CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD"
+    )]
     password: Option<String>,
     /// The file to be signed.
     file: PathBuf,
@@ -24,14 +33,10 @@ pub struct Options {
 
 pub fn command(options: Options) -> Result<()> {
     let private_key = match options.private_key {
-        Some(path) if PathBuf::from(&path).exists() => {
+        path if PathBuf::from(&path).exists() => {
             fs::read_to_string(&path).map_err(|e| Error::IoWithPath(PathBuf::from(&path), e))?
         }
-        Some(key) => key,
-        None => {
-            tracing::error!("--private-key was not specified, aborting signign.");
-            std::process::exit(1);
-        }
+        key => key,
     };
 
     let config = crate::sign::SigningConfig {

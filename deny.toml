@@ -18,8 +18,7 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
-    # guic-gpui 0.7.0 and its scheduler require chrono 0.4. Revisit this
-    # maintenance advisory when upgrading the runtime.
+    # guic-components, guic-gpui 0.8.0 and its scheduler still use chrono 0.4.
     "RUSTSEC-2026-0543",
 ]
 yanked = "warn"

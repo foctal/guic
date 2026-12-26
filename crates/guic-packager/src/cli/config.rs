@@ -17,7 +17,7 @@ impl Config {
     }
 
     /// Whether this config should be packaged or skipped
-    pub(crate) fn should_pacakge(&self, cli: &super::Cli) -> bool {
+    pub(crate) fn should_package(&self, cli: &super::Cli) -> bool {
         // Should be packaged when it is enabled and this package was in the explicit packages list specified on the CLI,
         // or the packages list specified on the CLI is empty which means build all
         self.enabled
@@ -126,7 +126,7 @@ fn find_config_files() -> crate::Result<Vec<PathBuf>> {
     .concat())
 }
 
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip(cli))]
 fn load_configs_from_cargo_workspace(cli: &super::Cli) -> Result<Vec<(Option<PathBuf>, Config)>> {
     let profile = if cli.release {
         "release"
@@ -257,7 +257,7 @@ pub fn detect_configs(cli: &super::Cli) -> Result<Vec<(Option<PathBuf>, Config)>
             [config_files, cargo_configs]
                 .concat()
                 .into_iter()
-                .filter(|(_, c)| c.should_pacakge(cli))
+                .filter(|(_, c)| c.should_package(cli))
                 .collect()
         }
     };

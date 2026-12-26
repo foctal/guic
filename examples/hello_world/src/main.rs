@@ -22,7 +22,7 @@ impl Render for AppView {
                     .flex()
                     .gap_2()
                     .items_center()
-                    .child(Badge::new("alpha").primary())
+                    .child(Badge::new("Rust").primary())
                     .child(Badge::new("native-first")),
             )
             .child(Separator::new())

@@ -514,8 +514,8 @@ compiler, Cargo configuration, declared input, and build-hook changes are treate
 conservatively as build-affecting. Identity changes require a new build; installer
 upgrade continuity still requires native acceptance.
 
-The adapter uses the workspace fork `guic-packager` 0.1.0, with its CLI feature
-disabled. The existing `[backend.cargo-packager]` configuration key is retained. Packaging
+`cargo-guic` 0.2.2 uses `guic-packager` 0.1.1 with its CLI feature disabled.
+The `[backend.cargo-packager]` configuration key is unchanged. Packaging
 runs in an isolated worker with copied inputs, a controlled environment and
 serial access to the shared backend cache. Missing or invalid outputs fail the
 operation. If a later format fails, earlier outputs remain available with an
@@ -614,10 +614,10 @@ Universal app payloads are listed for both `macos-aarch64` and `macos-x86_64`.
 Overlapping platform entries are rejected. The CLI does not upload anything;
 host the generated directory at the specified HTTPS location manually.
 
-Enable `guic`'s `updater` feature. The `guic::updater` module exposes the workspace
-fork `guic-packager-updater` 0.1.0. macOS installation uses an atomic bundle swap
+Enable `guic`'s `updater` feature. GUIC 0.8.0 re-exports `guic-packager-updater`
+0.1.1 through `guic::updater`. macOS installation uses an atomic bundle swap
 and requests system authorization when necessary. Cancellation leaves the old
-application intact. 
+application intact.
 
 ```rust,no_run
 fn check_for_updates() -> Result<(), Box<dyn std::error::Error>> {
@@ -638,13 +638,13 @@ or on the application's chosen schedule. `UpdaterBuilder` provides timeouts,
 headers, target overrides and Windows installation options; download callbacks
 can drive a progress UI. The application controls when to install and restart.
 Windows installation may terminate the running application. Linux in-app updates
-require an AppImage installation; deb upgrades remain package-manager operations.
+require a regular AppImage file in a writable directory. Use the system package
+manager for Debian upgrades.
 
 The feed protocol uses `version`, `platforms`, `url`, `signature`, and `format`.
-It is the cargo-packager-updater protocol, not a promise of Tauri plugin wire
-compatibility. Signatures verify downloaded payloads before installation; serve
-both the feed and payloads over HTTPS and retain trusted control of release
-metadata. OS signing and update-signing keys are independent.
+`download` and `install` each verify the payload. The signature covers the
+payload only. Serve the feed and payloads over HTTPS and restrict access to
+release metadata. OS signing and update-signing keys are independent.
 
 ## Sidecar executables
 

@@ -4,7 +4,7 @@ GUIC requires Rust 1.95 or newer. Add the toolkit to the application manifest:
 
 ```toml
 [dependencies]
-guic = "0.7.0"
+guic = "0.8.0"
 ```
 
 The default `application` feature selects the native platform backend.
@@ -18,26 +18,6 @@ With `default-features = false`, enable `application` for the backend helper
 and select the component and subsystem features your application needs.
 Applications can also supply a platform backend and construct `Root` themselves.
 
-## Explicit runtime dependencies
-
-Applications importing GPUI directly should use the versions below with GUIC
-0.7.0. The runtime family is pinned to exactly 0.7.0.
-
-```toml
-[dependencies]
-guic = "0.7.0"
-gpui = { package = "guic-gpui", version = "=0.7.0" }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-gpui_platform = { package = "guic-gpui-platform", version = "=0.7.0", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-gpui_platform = { package = "guic-gpui-platform", version = "=0.7.0", features = ["font-kit"] }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-gpui_platform = { package = "guic-gpui-platform", version = "=0.7.0" }
-```
-
 ## Source checkouts
 
 Replace the `guic` dependency with a local path or a pinned Git revision:
@@ -46,9 +26,37 @@ Replace the `guic` dependency with a local path or a pinned Git revision:
 guic = { git = "https://github.com/foctal/guic", rev = "<commit>" }
 ```
 
-GUIC 0.7.0 source checkouts use the same crates.io runtime dependencies shown
-above. Pin the GUIC revision for reproducible builds and review
-[API Stability](api-stability.md) before upgrading.
+## Explicit runtime dependencies
+
+Use `guic::gpui` unless you need a direct dependency. If you import either
+runtime crate directly, match the exact version used by GUIC. Types from
+different GPUI versions are incompatible.
+
+GUIC 0.8.0 pins both runtime crates to `=0.8.0`. See [API stability](api-stability.md).
+
+```toml
+[dependencies]
+guic = "0.8.0"
+gpui = { package = "guic-gpui", version = "=0.8.0" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui_platform = { package = "guic-gpui-platform", version = "=0.8.0", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_platform = { package = "guic-gpui-platform", version = "=0.8.0", features = ["font-kit"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+gpui_platform = { package = "guic-gpui-platform", version = "=0.8.0" }
+```
+
+## macOS
+
+Install Xcode with the Metal toolchain for the default backend.
+
+## Windows
+
+Use the MSVC Rust toolchain and Windows SDK. Release builds need the shader
+compiler `fxc.exe`. Set `GPUI_FXC_PATH` if the SDK installation is not detected.
 
 ## Linux
 
@@ -59,6 +67,7 @@ optional WebView integration:
 ./scripts/install-linux-deps.sh
 ```
 
+Use `./scripts/install-linux-deps.sh --minimal` to omit GTK and WebKit development packages.
 Applications that do not enable the `webview` feature do not need WebKit at
 runtime. See [Platform Support](platform-support.md) for platform limitations
 and CI coverage.

@@ -1,6 +1,6 @@
 [package]
 name = "guic-native"
-version = "0.7.0"
+version = "0.8.0"
 description = "Native desktop application integration for GUIC."
 edition.workspace = true
 license.workspace = true
@@ -14,8 +14,8 @@ rust-version.workspace = true
 [dependencies]
 anyhow.workspace = true
 gpui.workspace = true
-guic-core = { version = "0.7.0", path = "../guic-core" }
-guic-tokens = { version = "0.7.0", path = "../guic-tokens" }
+guic-core = { version = "0.8.0", path = "../guic-core" }
+guic-tokens = { version = "0.8.0", path = "../guic-tokens" }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
@@ -25,7 +25,7 @@ fs2 = "0.4"
 async-channel = "2"
 futures = "0.3"
 uuid = { version = "1", features = ["v4"] }
-url = "2"
+url = "2.5.9"
 image = { version = "0.25", default-features = false, features = ["png", "ico"] }
 raw-window-handle.workspace = true
 

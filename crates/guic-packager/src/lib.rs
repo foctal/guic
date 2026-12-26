@@ -73,14 +73,14 @@ pub fn init_tracing_subscriber(verbosity: u8) {
         .with_file(tracing);
 
     if tracing {
-        subscriber
+        let _ = subscriber
             .event_format(TracingFormatter::WithTime(formatter))
-            .init();
+            .try_init();
     } else {
-        subscriber
+        let _ = subscriber
             .without_time()
             .event_format(TracingFormatter::WithoutTime(formatter.without_time()))
-            .init();
+            .try_init();
     }
 }
 
@@ -143,7 +143,7 @@ where
 ///
 /// If `packages` contain a directory in the case of [`PackageFormat::App`]
 /// it will zip the directory before signing and appends it to `packages`.
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn sign_outputs(
     config: &SigningConfig,
     packages: &mut Vec<PackageOutput>,
@@ -177,7 +177,7 @@ pub fn sign_outputs(
 /// This is similar to calling `sign_outputs(signing_config, package(config)?)`
 ///
 /// Returns a tuple of list of packages and list of signatures.
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn package_and_sign(
     config: &Config,
     signing_config: &SigningConfig,

@@ -22,8 +22,10 @@ if let Some(update) = check_update("1.0.0".parse()?, config)? {
 
 Run these blocking operations outside the GUI event loop. Serve feeds and payloads
 via HTTPS. Release builds reject HTTP unless explicitly enabled with
-`dangerous_insecure_transport_protocol`; debug builds allow it for local testing.
-`download` verifies signatures. `install` expects already verified bytes.
+`dangerous_insecure_transport_protocol`. Debug builds allow HTTP for local tests.
+HTTPS redirects to HTTP are always rejected. Both `download` and `install` verify
+the payload against the release signature. Use `download_and_install` to do both
+in one step with a single verification.
 
 On macOS, the updater validates the archive, stages on the destination volume, and
 atomically swaps the app bundle. If permissions require administrator access, it
@@ -32,8 +34,10 @@ the installed bundle unchanged. Filesystems without atomic swap support fail
 without a destructive fallback. Authorization requires UTF-8 paths. Validate
 signed/notarized application updates and relaunch behavior before shipping.
 
-Windows supports NSIS and WiX installers; Linux requires AppImage. Installation
-and restart behavior must be tested with the application's actual distribution.
+Windows starts an external NSIS or WiX installer and exits. Linux stages the
+new AppImage beside the installed file and replaces it with a single rename.
+Use a regular file in a writable directory. Test installation and restart with
+the actual distribution.
 
 ## Migration from cargo-packager-updater 0.2.3
 

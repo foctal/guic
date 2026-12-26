@@ -89,18 +89,13 @@ pub fn package(config: &Config) -> crate::Result<Vec<PackageOutput>> {
         .collect::<Vec<_>>()
         .join(",");
 
-    run_before_packaging_command_hook(config, &formats_comma_separated)?;
+    run_hook(config, &formats_comma_separated, None)?;
 
     let ctx = Context::new(config)?;
-    tracing::trace!(ctx = ?ctx);
 
     let mut packages = Vec::new();
     for format in &formats {
-        run_before_each_packaging_command_hook(
-            config,
-            &formats_comma_separated,
-            format.short_name(),
-        )?;
+        run_hook(config, &formats_comma_separated, Some(format.short_name()))?;
 
         let paths = match format {
             PackageFormat::App => app::package(&ctx),
@@ -188,86 +183,54 @@ pub fn package(config: &Config) -> crate::Result<Vec<PackageOutput>> {
     Ok(packages)
 }
 
-fn run_before_each_packaging_command_hook(
-    config: &Config,
-    formats_comma_separated: &str,
-    format: &str,
-) -> crate::Result<()> {
-    if let Some(hook) = &config.before_each_package_command {
-        let (mut cmd, script) = match hook {
-            config::HookCommand::Script(script) => {
-                let cmd = util::cross_command(script);
-                (cmd, script)
-            }
-            config::HookCommand::ScriptWithOptions { script, dir } => {
-                let mut cmd = util::cross_command(script);
-                if let Some(dir) = dir {
-                    cmd.current_dir(dir);
-                }
-                (cmd, script)
-            }
-        };
-
-        tracing::info!("Running beforeEachPackageCommand [{format}] `{script}`");
-        let output = cmd
-            .env("CARGO_PACKAGER_FORMATS", formats_comma_separated)
-            .env("CARGO_PACKAGER_FORMAT", format)
-            .output_ok_info()
-            .map_err(|e| {
-                crate::Error::HookCommandFailure(
-                    "beforeEachPackageCommand".into(),
-                    script.into(),
-                    e,
-                )
-            })?;
-
-        if !output.status.success() {
-            return Err(crate::Error::HookCommandFailureWithExitCode(
-                "beforeEachPackageCommand".into(),
-                script.into(),
-                output.status.code().unwrap_or_default(),
-            ));
-        }
+fn run_hook(config: &Config, formats: &str, format: Option<&str>) -> crate::Result<()> {
+    let (name, hook) = match format {
+        Some(_) => (
+            "beforeEachPackageCommand",
+            &config.before_each_package_command,
+        ),
+        None => ("beforePackagingCommand", &config.before_packaging_command),
+    };
+    let Some(hook) = hook else { return Ok(()) };
+    let (script, dir) = match hook {
+        config::HookCommand::Script(script) => (script, None),
+        config::HookCommand::ScriptWithOptions { script, dir } => (script, dir.as_ref()),
+    };
+    let mut command = util::cross_command(script);
+    if let Some(dir) = dir {
+        command.current_dir(dir);
     }
-
+    if let Some(format) = format {
+        command.env("CARGO_PACKAGER_FORMAT", format);
+    }
+    // Hook source may include credentials. Report only its name and output.
+    tracing::info!(?format, "Running {name}");
+    command
+        .env("CARGO_PACKAGER_FORMATS", formats)
+        .output_ok_info()
+        .map_err(|error| {
+            crate::Error::HookCommandFailure(name.into(), "<redacted>".into(), error)
+        })?;
     Ok(())
 }
 
-fn run_before_packaging_command_hook(
-    config: &Config,
-    formats_comma_separated: &str,
-) -> crate::Result<()> {
-    if let Some(hook) = &config.before_packaging_command {
-        let (mut cmd, script) = match hook {
-            config::HookCommand::Script(script) => {
-                let cmd = util::cross_command(script);
-                (cmd, script)
-            }
-            config::HookCommand::ScriptWithOptions { script, dir } => {
-                let mut cmd = util::cross_command(script);
-                if let Some(dir) = dir {
-                    cmd.current_dir(dir);
-                }
-                (cmd, script)
-            }
-        };
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        tracing::info!("Running beforePackageCommand `{script}`");
-        let output = cmd
-            .env("CARGO_PACKAGER_FORMATS", formats_comma_separated)
-            .output_ok_info()
-            .map_err(|e| {
-                crate::Error::HookCommandFailure("beforePackagingCommand".into(), script.into(), e)
-            })?;
-
-        if !output.status.success() {
-            return Err(crate::Error::HookCommandFailureWithExitCode(
-                "beforePackagingCommand".into(),
-                script.into(),
-                output.status.code().unwrap_or_default(),
-            ));
+    #[test]
+    fn hook_errors_identify_the_hook_without_logging_its_source() {
+        let hook = config::HookCommand::Script("exit 17".into());
+        let mut config = Config::default();
+        config.before_packaging_command = Some(hook.clone());
+        config.before_each_package_command = Some(hook);
+        for (format, name) in [
+            (None, "beforePackagingCommand"),
+            (Some("app"), "beforeEachPackageCommand"),
+        ] {
+            let error = run_hook(&config, "app", format).unwrap_err().to_string();
+            assert!(error.contains(name));
+            assert!(!error.contains("exit 17"));
         }
     }
-
-    Ok(())
 }

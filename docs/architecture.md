@@ -1,14 +1,14 @@
 # Architecture
 
-GUIC is a Cargo workspace. Applications normally depend on `guic`, which
-re-exports the libraries below.
+GUIC is a Cargo workspace. Applications normally depend on `guic`. The workspace
+also contains standalone libraries and packaging tools.
 
 | Crate | Responsibility |
 | --- | --- |
 | `guic-core` | Window root, focus, overlays, commands, services, and persistence |
 | `guic-native` | Application identity, activation, menus, trays, lifecycle, and sidecars |
 | `guic-tokens` | Themes, design tokens, and theme schema |
-| `guic-components` | Controls, layouts, and optional table, tree, dock, and Markdown components |
+| `guic-components` | Controls, layouts, and optional table, tree, diff, dock, and Markdown components |
 | `guic-charts` | Chart data, rendering, interaction, and export |
 | `guic-editor` | Text buffers, selections, editing history, and code editor rendering |
 | `guic-icons` | Embedded SVG icons |
@@ -24,7 +24,7 @@ re-exports the libraries below.
 
 `guic` enables `components`, `icons`, `assets`, `native`, and `application` by default.
 The `application` feature selects the platform backend for `guic::application()`.
-The `data-table`, `tree`, `dock`, and `markdown` features enable the corresponding
+The `data-table`, `diff`, `tree`, `dock`, and `markdown` features enable the corresponding
 `guic-components` modules. `charts`, `editor`, `webview`, and `updater` add
 separate optional dependencies.
 

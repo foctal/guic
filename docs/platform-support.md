@@ -1,7 +1,7 @@
 # Platform Support
 
-GUIC targets macOS, Windows, and Linux. The preview APIs and platform
-limitations are described in [API stability](api-stability.md).
+GUIC supports macOS, Windows, and Linux. See the [installation guide](installation.md)
+for platform requirements.
 
 ## Continuous integration
 
@@ -16,6 +16,9 @@ The [CI workflow](../.github/workflows/ci.yml) defines the exact commands.
 ## Linux
 
 Follow the [Linux installation instructions](installation.md#linux) for native
-dependencies. Native applications can use X11 or Wayland; the WebView example
-requires X11 or XWayland. See [WebView host integration](webview.md#linux-example)
-for details.
+dependencies. Native applications can use X11 or Wayland. The Wayland backend
+requires a compositor that advertises `wl_seat` version 5 or later. For headless
+tests, use Xvfb or a Wayland compositor with a virtual input seat.
+
+The WebView example requires X11 or XWayland. See
+[WebView host integration](webview.md#linux-example) for details.
