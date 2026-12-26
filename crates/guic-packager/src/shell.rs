@@ -7,7 +7,7 @@ use std::{
     borrow::Cow,
     io::{BufRead, BufReader},
     process::{Command, Output, Stdio},
-    sync::{Arc, Mutex},
+    thread,
 };
 
 pub trait CommandExt {
@@ -26,69 +26,58 @@ impl CommandExt for Command {
     }
 
     fn output_ok_inner(&mut self, level: tracing::Level) -> std::io::Result<Output> {
-        tracing::debug!("Running Command `{self:?}`");
-
-        self.stdout(Stdio::piped());
-        self.stderr(Stdio::piped());
-
+        // Arguments and environment overrides may contain signing credentials.
+        tracing::debug!(program = ?self.get_program(), "Running command");
+        self.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = self.spawn()?;
-
-        let mut stdout = child.stdout.take().map(BufReader::new).unwrap();
-        let stdout_lines = Arc::new(Mutex::new(Vec::new()));
-        let stdout_lines_ = stdout_lines.clone();
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let mut lines = stdout_lines_.lock().unwrap();
-            loop {
-                buf.clear();
-                if let Ok(0) = stdout.read_until(b'\n', &mut buf) {
-                    break;
-                }
-                log(
-                    level,
-                    "stdout",
-                    String::from_utf8_lossy(&buf[..buf.len() - 1]),
-                );
-                lines.extend(&buf);
-            }
-        });
-
-        let mut stderr = child.stderr.take().map(BufReader::new).unwrap();
-        let stderr_lines = Arc::new(Mutex::new(Vec::new()));
-        let stderr_lines_ = stderr_lines.clone();
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let mut lines = stderr_lines_.lock().unwrap();
-            loop {
-                buf.clear();
-                if let Ok(0) = stderr.read_until(b'\n', &mut buf) {
-                    break;
-                }
-                log(
-                    level,
-                    "stderr",
-                    String::from_utf8_lossy(&buf[..buf.len() - 1]),
-                );
-                lines.extend(&buf);
-            }
-        });
-
-        let status = child.wait()?;
-        let output = Output {
-            status,
-            stdout: std::mem::take(&mut *stdout_lines.lock().unwrap()),
-            stderr: std::mem::take(&mut *stderr_lines.lock().unwrap()),
-        };
+        let stdout = child.stdout.take().expect("piped stdout");
+        let stderr = child.stderr.take().expect("piped stderr");
+        let output = thread::scope(|scope| -> std::io::Result<Output> {
+            let reader = scope.spawn(move || capture(stdout, level, "stdout"));
+            let stderr = capture(stderr, level, "stderr");
+            let status = child.wait();
+            let stdout = reader
+                .join()
+                .map_err(|_| std::io::Error::other("stdout reader panicked"))?;
+            Ok(Output {
+                status: status?,
+                stdout: stdout?,
+                stderr: stderr?,
+            })
+        })?;
 
         if output.status.success() {
             Ok(output)
         } else {
             Err(std::io::Error::other(format!(
-                "failed to run command: {self:?}\nstdout: {}\nstderr: {}",
+                "{} failed ({})\nstdout: {}\nstderr: {}",
+                self.get_program().to_string_lossy(),
+                output.status,
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
             )))
         }
+    }
+}
+
+fn capture(
+    stream: impl std::io::Read,
+    level: tracing::Level,
+    label: &str,
+) -> std::io::Result<Vec<u8>> {
+    let mut reader = BufReader::new(stream);
+    let mut output = Vec::new();
+    loop {
+        let start = output.len();
+        if reader.read_until(b'\n', &mut output)? == 0 {
+            return Ok(output);
+        }
+        let line = &output[start..];
+        log(
+            level,
+            label,
+            String::from_utf8_lossy(line.strip_suffix(b"\n").unwrap_or(line)),
+        );
     }
 }
 
@@ -97,5 +86,40 @@ fn log(level: tracing::Level, shell: &str, msg: Cow<'_, str>) {
     match level {
         tracing::Level::INFO => tracing::info!(shell = shell, "{msg}"),
         _ => tracing::debug!(shell = shell, "{msg}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn captures_both_streams_and_omits_arguments_from_errors() {
+        let mut command = if cfg!(windows) {
+            let mut cmd = Command::new("cmd");
+            cmd.args(["/D", "/C", "echo first & echo last 1>&2"]);
+            cmd
+        } else {
+            let mut cmd = Command::new("sh");
+            cmd.args(["-c", "printf first; printf last >&2"]);
+            cmd
+        };
+        let output = command.output_ok().expect("command");
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "first");
+        assert_eq!(String::from_utf8_lossy(&output.stderr).trim(), "last");
+        let mut failed = if cfg!(windows) {
+            let mut cmd = Command::new("cmd");
+            cmd.args(["/D", "/C", "exit 1"]);
+            cmd
+        } else {
+            let mut cmd = Command::new("sh");
+            cmd.args(["-c", "exit 1"]);
+            cmd
+        };
+        let error = failed
+            .env("TEST_SECRET", "fixture-password")
+            .output_ok()
+            .expect_err("failure");
+        assert!(!error.to_string().contains("fixture-password"));
     }
 }

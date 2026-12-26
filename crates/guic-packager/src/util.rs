@@ -25,7 +25,6 @@ pub(crate) fn cross_command(script: &str) -> Command {
     cmd.arg("/S").arg("/C").arg(script);
     #[cfg(not(windows))]
     let mut cmd = Command::new("sh");
-    cmd.current_dir(dunce::canonicalize(std::env::current_dir().unwrap()).unwrap());
     #[cfg(not(windows))]
     cmd.arg("-c").arg(script);
     cmd
