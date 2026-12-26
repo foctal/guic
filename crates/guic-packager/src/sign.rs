@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-//! File singing and signing keys creation and decoding.
+//! File signing and key management.
 
 use std::{
     fmt::Debug,
@@ -23,18 +23,26 @@ use crate::{
 };
 
 /// A public and secret key pair.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct KeyPair {
-    /// Publick key
+    /// Public key
     pub pk: String,
     /// Secret key
     pub sk: String,
 }
 
+impl Debug for KeyPair {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KeyPair")
+            .field("pk", &self.pk)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Generates a new signing key. If `password` is `None`, it will prompt
-/// the user for a password, so if you want to skip the prompt, specify and
+/// the user for a password, so if you want to skip the prompt, specify an
 /// empty string as the password.
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn generate_key(password: Option<String>) -> crate::Result<KeyPair> {
     let minisign::KeyPair { pk, sk } = minisign::KeyPair::generate_encrypted_keypair(password)?;
 
@@ -56,7 +64,7 @@ fn decode_base64(base64_key: &str) -> crate::Result<String> {
 }
 
 /// Decodes a private key using the specified password.
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn decode_private_key(
     private_key: &str,
     password: Option<&str>,
@@ -67,8 +75,9 @@ pub fn decode_private_key(
     Ok(sk)
 }
 
-/// Saves a [`KeyPair`] to disk.
-#[tracing::instrument(level = "trace")]
+/// Saves the private key to `path` and the public key to `path.pub`.
+/// Both paths must be unused unless `force` is set.
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn save_keypair<P: AsRef<Path> + Debug>(
     keypair: &KeyPair,
     path: P,
@@ -76,28 +85,42 @@ pub fn save_keypair<P: AsRef<Path> + Debug>(
 ) -> crate::Result<(PathBuf, PathBuf)> {
     let path = path.as_ref();
 
-    let pubkey_path = format!("{}.pub", path.display());
-    let pk_path = Path::new(&pubkey_path);
-
-    if path.exists() {
-        if !force {
-            return Err(Error::SigningKeyExists(path.to_path_buf()));
-        } else {
-            fs::remove_file(path).map_err(|e| Error::IoWithPath(path.to_path_buf(), e))?;
+    let mut public = path.as_os_str().to_owned();
+    public.push(".pub");
+    let pk_path = Path::new(&public);
+    for target in [path, pk_path] {
+        match fs::symlink_metadata(target) {
+            Ok(meta) if !force || !meta.is_file() => {
+                return Err(Error::SigningKeyExists(target.to_owned()));
+            }
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(Error::IoWithPath(target.to_owned(), error));
+            }
+            _ => {}
         }
     }
 
-    if pk_path.exists() {
-        fs::remove_file(pk_path).map_err(|e| Error::IoWithPath(pk_path.to_path_buf(), e))?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    let stage = |contents: &str| -> crate::Result<_> {
+        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        file.write_all(contents.as_bytes())?;
+        file.as_file().sync_all()?;
+        Ok(file)
+    };
+    let private = stage(&keypair.sk)?;
+    let public = stage(&keypair.pk)?;
+    for (file, target) in [(private, path), (public, pk_path)] {
+        if force {
+            file.persist(target)
+        } else {
+            file.persist_noclobber(target)
+        }
+        .map_err(|error| Error::IoWithPath(target.to_owned(), error.error))?;
     }
-
-    let mut sk_writer = util::create_file(path)?;
-    write!(sk_writer, "{}", keypair.sk)?;
-    sk_writer.flush()?;
-
-    let mut pk_writer = util::create_file(pk_path)?;
-    write!(pk_writer, "{}", keypair.pk)?;
-    pk_writer.flush()?;
 
     Ok((
         dunce::canonicalize(path).map_err(|e| Error::IoWithPath(path.to_path_buf(), e))?,
@@ -106,7 +129,7 @@ pub fn save_keypair<P: AsRef<Path> + Debug>(
 }
 
 /// Signing configuration.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct SigningConfig {
@@ -117,6 +140,12 @@ pub struct SigningConfig {
     /// If `None`, user will be prompted to write a password.
     /// You can skip the prompt by specifying an empty string.
     pub password: Option<String>,
+}
+
+impl Debug for SigningConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SigningConfig").finish_non_exhaustive()
+    }
 }
 
 impl SigningConfig {
@@ -140,7 +169,7 @@ impl SigningConfig {
 }
 
 /// Signs a specified file using the specified signing configuration.
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn sign_file<P: AsRef<Path> + Debug>(
     config: &SigningConfig,
     path: P,
@@ -150,7 +179,7 @@ pub fn sign_file<P: AsRef<Path> + Debug>(
 }
 
 /// Signs a specified file using an already decoded secret key.
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn sign_file_with_secret_key<P: AsRef<Path> + Debug>(
     secret_key: &minisign::SecretKey,
     path: P,
@@ -189,4 +218,47 @@ pub fn sign_file_with_secret_key<P: AsRef<Path> + Debug>(
     signature_box_writer.flush()?;
 
     dunce::canonicalize(signature_path).map_err(|e| crate::Error::IoWithPath(path.to_path_buf(), e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signing_diagnostics_omit_secrets() {
+        let pair = KeyPair {
+            pk: "public".into(),
+            sk: "sensitive".into(),
+        };
+        let config = SigningConfig::new()
+            .private_key(&pair.sk)
+            .password("passphrase");
+        let diagnostic = format!("{pair:?} {config:?}");
+        assert!(!diagnostic.contains("sensitive"));
+        assert!(!diagnostic.contains("passphrase"));
+    }
+
+    #[test]
+    fn key_files_require_explicit_replacement() -> crate::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("example.key");
+        let public = directory.path().join("example.key.pub");
+        fs::write(&public, "original")?;
+        let pair = KeyPair {
+            pk: "public".into(),
+            sk: "fixture".into(),
+        };
+        assert!(save_keypair(&pair, &path, false).is_err());
+        assert!(!path.exists());
+        assert_eq!(fs::read_to_string(&public)?, "original");
+        save_keypair(&pair, &path, true)?;
+        assert_eq!(fs::read_to_string(&public)?, pair.pk);
+        assert_eq!(fs::read_to_string(&path)?, pair.sk);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(path.metadata()?.permissions().mode() & 0o077, 0);
+        }
+        Ok(())
+    }
 }

@@ -126,7 +126,7 @@ fn signtool() -> Option<PathBuf> {
     (*SIGN_TOOL).as_ref().ok().cloned()
 }
 
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn sign_command_custom<P: AsRef<Path> + Debug>(
     path: P,
     command: &str,
@@ -151,7 +151,7 @@ pub fn sign_command_custom<P: AsRef<Path> + Debug>(
 }
 
 #[cfg(windows)]
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn sign_command_default<P: AsRef<Path> + Debug>(
     path: P,
     params: &SignParams,
@@ -178,7 +178,7 @@ pub fn sign_command_default<P: AsRef<Path> + Debug>(
     Ok(cmd)
 }
 
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn sign_command<P: AsRef<Path> + Debug>(
     path: P,
     params: &SignParams,
@@ -194,7 +194,7 @@ pub fn sign_command<P: AsRef<Path> + Debug>(
     }
 }
 
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn sign_custom<P: AsRef<Path> + Debug>(path: P, custom_command: &str) -> crate::Result<()> {
     let path = path.as_ref();
 
@@ -215,7 +215,7 @@ pub fn sign_custom<P: AsRef<Path> + Debug>(path: P, custom_command: &str) -> cra
     Ok(())
 }
 
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 #[cfg(windows)]
 pub fn sign_default<P: AsRef<Path> + Debug>(path: P, params: &SignParams) -> crate::Result<()> {
     let signtool = signtool().ok_or(crate::Error::SignToolNotFound)?;
@@ -238,7 +238,7 @@ pub fn sign_default<P: AsRef<Path> + Debug>(path: P, params: &SignParams) -> cra
     Ok(())
 }
 
-#[tracing::instrument(level = "trace")]
+#[tracing::instrument(level = "trace", skip_all)]
 pub fn sign<P: AsRef<Path> + Debug>(path: P, params: &SignParams) -> crate::Result<()> {
     match &params.sign_command {
         Some(custom_command) => sign_custom(path, custom_command),
