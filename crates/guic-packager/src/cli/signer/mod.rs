@@ -22,9 +22,9 @@ pub struct Options {
     command: Commands,
 }
 
-pub fn command(options: Options) -> Result<()> {
+pub fn command(options: Options, quiet: bool) -> Result<()> {
     match options.command {
         Commands::Sign(opts) => sign::command(opts),
-        Commands::Generate(opts) => generate::command(opts),
+        Commands::Generate(opts) => generate::command(opts, quiet),
     }
 }

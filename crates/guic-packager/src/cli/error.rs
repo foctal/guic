@@ -11,6 +11,9 @@ use thiserror::Error;
 #[derive(Error, Debug)]
 /// Errors returned by cargo-packager.
 pub enum Error {
+    /// No active configuration matched the request.
+    #[error("No enabled packaging configuration was found")]
+    NoEnabledConfig,
     /// Clap error.
     #[error(transparent)]
     #[cfg(feature = "cli")]
