@@ -36,7 +36,7 @@ markdown = ["components", "guic-components/markdown"]
 
 [dependencies]
 anyhow.workspace = true
-cargo-packager-updater = { package = "guic-packager-updater", version = "0.1.0", path = "../guic-packager-updater", optional = true }
+cargo-packager-updater = { package = "guic-packager-updater", version = "0.1.1", path = "../guic-packager-updater", optional = true }
 gpui.workspace = true
 guic-assets = { version = "0.8.0", path = "../guic-assets", optional = true }
 guic-components = { version = "0.8.0", path = "../guic-components", optional = true }

@@ -4,6 +4,10 @@
 
 - Pin `guic-gpui` and `guic-gpui-platform` to 0.8.0. If you depend on
   either crate directly, update its version to avoid mixing GPUI types.
+- Update `cargo-guic` to 0.2.2 and both `guic-packager` and
+  `guic-packager-updater` to 0.1.1.
+- Fix macOS Universal Binary builds when `lipo` requires a separate
+  verification call for each architecture.
 - Verify signatures when installing supplied update bytes. Reject HTTPS
   downgrades, try the next feed after malformed responses, and replace Linux
   AppImages atomically. AppImage targets must be regular files.
