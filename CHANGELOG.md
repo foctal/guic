@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-26
 
 - Pin `guic-gpui` and `guic-gpui-platform` to 0.8.0. If you depend on
   either crate directly, update its version to avoid mixing GPUI types.

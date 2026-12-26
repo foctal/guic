@@ -13,7 +13,7 @@ Use Rust 1.95 or later and install the [platform dependencies](https://github.co
 
 ```toml
 [dependencies]
-guic = "0.7.0"
+guic = "0.8.0"
 ```
 
 ## Quick Start

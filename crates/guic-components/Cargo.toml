@@ -1,6 +1,6 @@
 [package]
 name = "guic-components"
-version = "0.7.0"
+version = "0.8.0"
 description = "Component crate entry point for GUIC."
 edition.workspace = true
 license.workspace = true
@@ -27,9 +27,9 @@ diffy = { version = "0.5.2", optional = true }
 similar = { version = "2.7", optional = true }
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 gpui.workspace = true
-guic-core = { version = "0.7.0", path = "../guic-core" }
-guic-icons = { version = "0.7.0", path = "../guic-icons" }
-guic-tokens = { version = "0.7.0", path = "../guic-tokens" }
+guic-core = { version = "0.8.0", path = "../guic-core" }
+guic-icons = { version = "0.8.0", path = "../guic-icons" }
+guic-tokens = { version = "0.8.0", path = "../guic-tokens" }
 pulldown-cmark = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }

@@ -18,7 +18,7 @@ remain experimental. Check their guides for current limitations.
 ## Persistence
 
 Documented persistence schemas remain readable throughout each minor release
-series. Version 0.7 continues to read the documented 0.6 schemas.
+series. GUIC 0.8 can read the documented schemas from 0.7.
 Writers introducing a new schema version must preserve a reader or explicit
 migration for the previous version. Undocumented internal structures are not
 persistence formats.

@@ -4,7 +4,7 @@ GUIC requires Rust 1.95 or newer. Add the toolkit to the application manifest:
 
 ```toml
 [dependencies]
-guic = "0.7.0"
+guic = "0.8.0"
 ```
 
 The default `application` feature selects the native platform backend.
@@ -32,11 +32,11 @@ Use `guic::gpui` unless you need a direct dependency. If you import either
 runtime crate directly, match the exact version used by GUIC. Types from
 different GPUI versions are incompatible.
 
-This source tree uses the following pins. For GUIC 0.7.0 from crates.io, use
-`=0.7.0` for both crates instead. See [API stability](api-stability.md).
+GUIC 0.8.0 pins both runtime crates to `=0.8.0`. See [API stability](api-stability.md).
 
 ```toml
 [dependencies]
+guic = "0.8.0"
 gpui = { package = "guic-gpui", version = "=0.8.0" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
