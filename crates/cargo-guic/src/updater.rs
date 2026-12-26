@@ -455,7 +455,7 @@ mod tests {
                 b"installer fixture".to_vec()
             };
             let server = std::thread::spawn(move || -> std::io::Result<()> {
-                for response in [feed, payload] {
+                for response in [b"invalid JSON".to_vec(), feed, payload] {
                     let (mut socket, _) = listener.accept()?;
                     socket.set_read_timeout(Some(Duration::from_secs(5)))?;
                     let mut request = [0; 4096];
@@ -472,7 +472,11 @@ mod tests {
             let updater = cargo_packager_updater::UpdaterBuilder::new(
                 "1.0.0".parse()?,
                 cargo_packager_updater::Config {
-                    endpoints: vec![format!("http://{address}/latest.json").parse()?],
+                    endpoints: vec![
+                        format!("http://{address}/invalid").parse()?,
+                        format!("http://{address}/latest.json").parse()?,
+                    ],
+                    dangerous_insecure_transport_protocol: true,
                     pubkey: keys.pk.clone(),
                     ..Default::default()
                 },
@@ -480,13 +484,33 @@ mod tests {
             .target("linux-x86_64")
             .timeout(Duration::from_secs(5))
             .build()?;
-            let update = updater.check()?.context("new release")?;
+            let mut update = updater.check()?.context("new release")?;
+            let target = root.join("test.AppImage");
+            std::fs::write(&target, b"previous")?;
+            update.extract_path = target.clone();
             let bytes = update.download();
             server.join().expect("test HTTP server")?;
             if tampered {
                 assert!(bytes.is_err());
             } else {
-                assert_eq!(bytes?, b"installer fixture");
+                let verified = bytes?;
+                assert_eq!(verified, b"installer fixture");
+                assert!(matches!(
+                    update.install(b"modified after download".to_vec()),
+                    Err(cargo_packager_updater::Error::Minisign(_))
+                ));
+                assert_eq!(std::fs::read(&target)?, b"previous");
+                #[cfg(target_os = "linux")]
+                {
+                    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+                    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o751))?;
+                    let previous = File::open(&target)?;
+                    update.install(verified)?;
+                    assert_eq!(std::fs::read(&target)?, b"installer fixture");
+                    let installed = target.metadata()?;
+                    assert_eq!(installed.mode() & 0o777, 0o751);
+                    assert_ne!(installed.ino(), previous.metadata()?.ino());
+                }
             }
         }
         Ok(())

@@ -617,7 +617,7 @@ host the generated directory at the specified HTTPS location manually.
 Enable `guic`'s `updater` feature. The `guic::updater` module exposes the workspace
 fork `guic-packager-updater` 0.1.0. macOS installation uses an atomic bundle swap
 and requests system authorization when necessary. Cancellation leaves the old
-application intact. 
+application intact.
 
 ```rust,no_run
 fn check_for_updates() -> Result<(), Box<dyn std::error::Error>> {
@@ -638,13 +638,13 @@ or on the application's chosen schedule. `UpdaterBuilder` provides timeouts,
 headers, target overrides and Windows installation options; download callbacks
 can drive a progress UI. The application controls when to install and restart.
 Windows installation may terminate the running application. Linux in-app updates
-require an AppImage installation; deb upgrades remain package-manager operations.
+require a regular AppImage file in a writable directory. Use the system package
+manager for Debian upgrades.
 
 The feed protocol uses `version`, `platforms`, `url`, `signature`, and `format`.
-It is the cargo-packager-updater protocol, not a promise of Tauri plugin wire
-compatibility. Signatures verify downloaded payloads before installation; serve
-both the feed and payloads over HTTPS and retain trusted control of release
-metadata. OS signing and update-signing keys are independent.
+`download` and `install` each verify the payload. The signature covers the
+payload only. Serve the feed and payloads over HTTPS and restrict access to
+release metadata. OS signing and update-signing keys are independent.
 
 ## Sidecar executables
 

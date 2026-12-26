@@ -510,6 +510,11 @@ mod tests {
     #[test]
     fn authorization_stages_the_copy_on_the_target_volume() {
         let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        // A checkout under /tmp may inherit the wheel group. This test runs
+        // the authorization script without elevation, so use our own group.
+        // SAFETY: getegid takes no arguments and has no preconditions.
+        let group = unsafe { libc::getegid() };
+        std::os::unix::fs::chown(root.path(), None, Some(group)).unwrap();
         let target = root.path().join("External.app");
         fs::create_dir_all(target.join("Contents/MacOS")).unwrap();
         fs::write(target.join("Contents/MacOS/main"), "old").unwrap();
